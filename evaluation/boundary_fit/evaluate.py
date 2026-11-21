@@ -194,7 +194,7 @@ def pack_tables(edge=fit_module.edge_distance, every=1, show=True):
             shares.append(result.share_on_edge)
             busy += result.busy
             outcomes[fit_module.provisional_outcome(result)] += 1
-            moved = fit_module._moved_outward([points], size, 4)
+            moved = fit_module.moved_outward([points], size, 4)
             if moved:
                 drops.append(result.share_on_edge - fit_module.boundary_fit(distance(name[:-5] + ".jpg"), moved).share_on_edge)
     fell = collections.defaultdict(list)

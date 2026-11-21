@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
+from .regions import region
+
 SCALES = (0.8, 2.0)            # blur levels, in pixels: sharp edges, then soft ones
 HIGH_PERCENTILE = 85           # a strong edge is among the photo's strongest 15% of brightness changes ...
 MIN_HIGH = 12.0                # ... but never weaker than this, so a flat photo does not invent edges
@@ -94,26 +96,19 @@ def _runs(flags: np.ndarray) -> list[tuple[int, int]]:
     return runs
 
 
-def _side(box, person_box) -> str:
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    x0, y0, x1, y1 = person_box
-    w, h = max(x1 - x0, 1), max(y1 - y0, 1)
-    if cy < y0 + h / 4:
-        return "top"
-    if cy > y1 - h / 4:
-        return "bottom"
-    if cx < x0 + w / 3:
-        return "left"
-    if cx > x1 - w / 3:
-        return "right"
-    return "middle"
-
-
-def _moved_outward(polygons, size, distance_px):
-    mask = np.zeros((size[1], size[0]), np.uint8)
-    cv2.fillPoly(mask, [np.rint(np.asarray(p, float)).astype(np.int32) for p in polygons], 1)
+def moved_outward(polygons, size, distance_px):
+    """The outline of a person's parts moved outward by ``distance_px``, worked out in a window around them."""
+    width_px, height_px = size
+    every = np.vstack([np.asarray(p, float) for p in polygons])
+    margin = distance_px + 2  # the grown outline never reaches the window's edge, except at the photo's border
+    x0, y0 = max(int(np.floor(every[:, 0].min())) - margin, 0), max(int(np.floor(every[:, 1].min())) - margin, 0)
+    x1 = min(int(np.ceil(every[:, 0].max())) + margin + 1, width_px)
+    y1 = min(int(np.ceil(every[:, 1].max())) + margin + 1, height_px)
+    mask = np.zeros((max(y1 - y0, 1), max(x1 - x0, 1)), np.uint8)
+    for polygon in polygons:  # one at a time: filled in one call, an overlap between parts is left as a hole
+        cv2.fillPoly(mask, [np.rint(np.asarray(polygon, float)).astype(np.int32) - (x0, y0)], 1)
     grown = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * distance_px + 1,) * 2))
-    contours, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    contours, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE, offset=(x0, y0))
     return [c.reshape(-1, 2) for c in contours if len(c) >= 3]
 
 
@@ -151,11 +146,10 @@ def boundary_fit(distance: np.ndarray, polygons) -> BoundaryFit:
                 stretch = points[(start + np.arange(length)) % len(points)]
                 box = [int(np.floor(stretch[:, 0].min())), int(np.floor(stretch[:, 1].min())),
                        int(np.ceil(stretch[:, 0].max())) + 1, int(np.ceil(stretch[:, 1].max())) + 1]
-                regions.append({"kind": "mismatch", "side": _side(box, person_box), "box": box,
-                                "length_px": int(round(length * STEP_PX))})
+                regions.append(region("mismatch", box, person_box, length_px=round(length * STEP_PX)))
     busy_share = None
     shift = max(int(round(BUSY_SHIFT_FRACTION * person_height)), 3)
-    moved = _moved_outward(parts, (width_px, height_px), shift)
+    moved = moved_outward(parts, (width_px, height_px), shift)
     if moved:
         points = np.vstack([_samples(m) for m in moved])
         x, y = np.rint(points[:, 0]).astype(int), np.rint(points[:, 1]).astype(int)

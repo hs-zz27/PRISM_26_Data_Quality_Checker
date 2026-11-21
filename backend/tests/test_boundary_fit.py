@@ -112,3 +112,13 @@ def test_a_person_drawn_in_two_parts_is_judged_as_one_person():
 def test_nothing_to_judge_is_unsure():
     fit = bf.boundary_fit(np.zeros((10, 10), np.float32), [[[1, 1], [2, 2]]])
     assert fit.share_on_edge is None and bf.provisional_outcome(fit) == "unsure"
+
+
+def test_parts_that_overlap_are_moved_outward_as_their_union():
+    # Two parts of one person that overlap. Filled in one call, OpenCV leaves the overlap as a hole; the outline
+    # moved outward must still be the outline of the union.
+    first, second = [[100, 100], [200, 100], [200, 300], [100, 300]], [[150, 100], [250, 100], [250, 300], [150, 300]]
+    [moved] = bf.moved_outward([first, second], (W, H), 4)
+    inside = cv2.fillPoly(np.zeros((H, W), np.uint8), [moved.astype(np.int32)], 1)
+    assert inside[200, 175] and inside[200, 120] and inside[200, 230]
+    assert abs(int(inside.sum()) - 159 * 209) < 200  # the union grown by 4 px on every side

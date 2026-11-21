@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from .boundary_fit import _side
+from .regions import region
 
 PERCENTILE = 95            # the boundary distance reported is the one this share of the boundary stays within
 MIN_HEIGHT_TOLERANCES = 8  # a reference less than this many tolerances tall is too small to judge
@@ -80,12 +80,6 @@ def _depth(mask: np.ndarray) -> np.ndarray:
     return cv2.distanceTransform(padded, cv2.DIST_L2, 5)[1:-1, 1:-1]
 
 
-def _boundary(mask: np.ndarray) -> np.ndarray:
-    """The mask's own boundary pixels (inside the mask, touching the outside or the photo's border)."""
-    depth = _depth(mask)
-    return mask & (depth <= 1.0)
-
-
 def _one_side(boundary: np.ndarray, distance: np.ndarray, tolerance: float):
     values = distance[boundary]
     if not len(values):
@@ -93,19 +87,16 @@ def _one_side(boundary: np.ndarray, distance: np.ndarray, tolerance: float):
     return (float(np.percentile(values, PERCENTILE)), float(values.max()), float(np.mean(values > tolerance)))
 
 
-def _iou(a: np.ndarray, b: np.ndarray) -> float:
+def mask_iou(a: np.ndarray, b: np.ndarray) -> float:
+    """Intersection over union of two boolean masks; 1.0 when both are empty."""
     union = np.count_nonzero(a | b)
     return float(np.count_nonzero(a & b) / union) if union else 1.0
 
 
 def _regions(area: np.ndarray, kind: str, person_box, min_area: float) -> list[dict]:
     count, _, stats, _ = cv2.connectedComponentsWithStats(area.astype(np.uint8), connectivity=8)
-    out = []
-    for x, y, w, h, pixels in stats[1:count]:
-        if pixels >= min_area:
-            box = [int(x), int(y), int(x + w), int(y + h)]
-            out.append({"kind": kind, "side": _side(box, person_box), "box": box, "area_px": int(pixels)})
-    return out
+    return [region(kind, [x, y, x + w, y + h], person_box, area_px=pixels)
+            for x, y, w, h, pixels in stats[1:count] if pixels >= min_area]
 
 
 def boundary_distance(annotation: np.ndarray, reference: np.ndarray, tolerance_px: float) -> BoundaryDistance:
@@ -116,23 +107,25 @@ def boundary_distance(annotation: np.ndarray, reference: np.ndarray, tolerance_p
         raise ValueError("The tolerance must be positive.")
     if not reference.any():
         raise ValueError("The reference is empty.")
-    annotation, reference = annotation.astype(bool), reference.astype(bool)
+    annotation, reference = annotation.astype(bool, copy=False), reference.astype(bool, copy=False)
     to_reference, to_annotation = _distance_to(reference), _distance_to(annotation)
-    outward = _one_side(_boundary(annotation), to_reference, tolerance_px)
-    inward = _one_side(_boundary(reference), to_annotation, tolerance_px)
-    band_a = annotation & (_depth(annotation) <= tolerance_px)
-    band_r = reference & (_depth(reference) <= tolerance_px)
+    depth_a, depth_r = _depth(annotation), _depth(reference)
+    # A mask's own boundary is its pixels within one pixel of the outside; its band, those within the tolerance.
+    outward = _one_side(annotation & (depth_a <= 1.0), to_reference, tolerance_px)
+    inward = _one_side(reference & (depth_r <= 1.0), to_annotation, tolerance_px)
+    band_a = annotation & (depth_a <= tolerance_px)
+    band_r = reference & (depth_r <= tolerance_px)
     rows, columns = np.flatnonzero(reference.any(axis=1)), np.flatnonzero(reference.any(axis=0))
     person_box = [int(columns[0]), int(rows[0]), int(columns[-1]) + 1, int(rows[-1]) + 1]
     min_area = MIN_REGION_TOLERANCES * tolerance_px ** 2
     regions = (_regions(annotation & (to_reference > tolerance_px), "extra", person_box, min_area)
                + _regions(reference & (to_annotation > tolerance_px), "missing", person_box, min_area))
-    regions.sort(key=lambda region: -region["area_px"])
+    regions.sort(key=lambda found: -found["area_px"])
     return BoundaryDistance(
         tolerance_px=float(tolerance_px),
         outward_px=outward[0], outward_max_px=outward[1], outward_share=outward[2],
         inward_px=inward[0], inward_max_px=inward[1], inward_share=inward[2],
-        mask_iou=_iou(annotation, reference), boundary_iou=_iou(band_a, band_r),
+        mask_iou=mask_iou(annotation, reference), boundary_iou=mask_iou(band_a, band_r),
         reference_height_px=int(rows[-1] - rows[0] + 1), regions=regions)
 
 

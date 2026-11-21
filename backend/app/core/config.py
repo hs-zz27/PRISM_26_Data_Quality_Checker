@@ -25,8 +25,9 @@ OLLAMA_KEEP_ALIVE_SECONDS = 300
 class OllamaSettings(BaseModel):
     """Immutable settings for a locally installed Ollama model.
 
-    CPU execution, disabled proxies and disabled redirects are application
-    policies enforced by the client, rather than configurable settings.
+    Disabled proxies and disabled redirects are application policies enforced
+    by the client, rather than configurable settings. Whether a GPU may be used
+    is set by PRISM_EXECUTION_DEVICE (core/execution_device.py).
     """
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)

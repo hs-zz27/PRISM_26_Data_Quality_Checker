@@ -1,4 +1,4 @@
-"""Connect to the user-installed Ollama model and use CPU inference options."""
+"""Connect to the user-installed Ollama model; it runs on the CPU unless PRISM_EXECUTION_DEVICE allows a GPU."""
 
 import json
 from typing import Any
