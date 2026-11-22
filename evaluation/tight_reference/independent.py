@@ -27,11 +27,11 @@ REPO = HERE.parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from backend.app.services import boundary_distance as bd  # noqa: E402
-from evaluation.tight_reference import draw  # noqa: E402
+from evaluation.tight_reference import common, draw  # noqa: E402
 from evaluation.tight_reference.compare import people  # noqa: E402
 from evaluation.tight_reference.distances import sir_verdicts  # noqa: E402
 
-MIN_MATCH_IOU = 0.3  # an outline is about the detected person it overlaps most, if at least this much
+CORE_FRACTION, MIN_CORE_PX = 0.03, 3  # points inside the person are taken this far inside the model's mask
 BAD_REFERENCE = 0.01  # a reference farther than this share of the diagonal from the checked one is badly off
 AGREEMENT_CUTS = (0.80, 0.85, 0.90)
 
@@ -44,54 +44,48 @@ def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
         if other != index:
             others |= person.mask
     height = int(mask.any(axis=1).sum())
-    spacing = max(10, int(0.15 * height))
-    core = cv2.erode(mask.astype(np.uint8), draw.disk(max(3, int(0.03 * height))))
+    spacing = draw.point_spacing(height)
+    core = cv2.erode(mask.astype(np.uint8), draw.disk(max(MIN_CORE_PX, int(CORE_FRACTION * height))))
     if not core.any():
         core = mask.astype(np.uint8)
-    neighbours = cv2.erode(others.astype(np.uint8), draw.disk(2)) & (1 - mask.astype(np.uint8))
-    positive = draw._interior_points(core, 3, spacing)
-    negative = draw._interior_points(neighbours, 3, spacing)
-    coords = np.array(positive + negative, float).reshape(-1, 2)
-    labels = np.array([1] * len(positive) + [0] * len(negative))
-    x0, y0, x1, y1 = detected[index].box
-    masks, scores, _ = predictor.predict(point_coords=coords if len(coords) else None,
-                                         point_labels=labels if len(coords) else None,
-                                         box=np.array([x0, y0, x1 + 1, y1 + 1], float), multimask_output=True)
-    best = max(range(len(masks)), key=lambda i: (draw._iou(masks[i], mask), float(scores[i])))
-    return masks[best] & ~(cv2.erode(others.astype(np.uint8), draw.disk(2)) > 0)
+    shrunk_others = cv2.erode(others.astype(np.uint8), draw.disk(draw.NEIGHBOUR_SHRINK_PX))
+    neighbours = shrunk_others & (1 - mask.astype(np.uint8))
+    x0, y0, x1, y1 = detected[index].box  # inclusive: the prompt box ends one past the last pixel
+    cutout, _ = draw.sam_cutout(predictor, np.array([x0, y0, x1 + 1, y1 + 1], float),
+                                draw.interior_points(core, draw.PROMPT_POINTS, spacing),
+                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask)
+    return cutout & ~(shrunk_others > 0)
 
 
-def run(kit: Path = HERE / "kit", drawn: Path = HERE / "drawn", review: Path = HERE / "review.json") -> list[dict]:
-    from segment_anything import SamPredictor, sam_model_registry
-
+def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = common.REVIEW) -> list[dict]:
     from backend.app.inference.person_segmenter import get_segmenter
 
-    manifest = json.loads((kit / "kit_manifest.json").read_text(encoding="utf-8"))
-    kept = json.loads(review.read_text(encoding="utf-8"))["people"]
+    manifest = common.load_manifest(kit)
+    kept = common.load_review(review)
     verdicts, _ = sir_verdicts()
     segmenter = get_segmenter()
-    predictor = SamPredictor(sam_model_registry["vit_b"](checkpoint=str(draw.SAM_CHECKPOINT)).eval())
+    predictor = common.load_sam()
     rows = []
     for entry in manifest["photos"]:
-        document = json.loads((kit / entry["file"]).read_text(encoding="utf-8"))
-        checked = people(json.loads((drawn / entry["file"]).read_text(encoding="utf-8")))
+        document = common.load_json(kit / entry["file"])
+        checked = people(common.load_json(drawn / entry["file"]))
         image = Image.open(kit / entry["image"]).convert("RGB")
         size = image.size
         predictor.set_image(np.array(image))
         detected = segmenter.segment(image).people
         for cid, polygons in people(document).items():
             coco = bd.polygons_mask(polygons, size)
-            overlaps = [draw._iou(coco, person.mask) for person in detected]
+            overlaps = [bd.mask_iou(coco, person.mask) for person in detected]
             row = {"file": entry["file"], "category": entry["category"], "coco_annotation": cid,
-                   "mentor": verdicts.get(cid),
-                   "kept_reference": kept.get(str(cid), {}).get("verdict") == "reference",
+                   "mentor": verdicts.get(cid), "kept_reference": common.is_reference(kept, cid),
                    "diagonal_px": float(np.hypot(*size)), "matched": False}
-            if overlaps and max(overlaps) >= MIN_MATCH_IOU:
-                reference = reference_from_detection(predictor, detected, int(np.argmax(overlaps)))
+            if overlaps and max(overlaps) >= common.MIN_MATCH_IOU:
+                index = int(np.argmax(overlaps))
+                reference = reference_from_detection(predictor, detected, index)
                 result = bd.boundary_distance(coco, reference, 1.0)
                 row.update(matched=True, outward_px=result.outward_px, inward_px=result.inward_px,
-                           model_iou=round(max(overlaps), 3),
-                           model_vs_reference_iou=round(draw._iou(reference, detected[int(np.argmax(overlaps))].mask), 3))
+                           model_iou=round(overlaps[index], 3),
+                           model_vs_reference_iou=round(bd.mask_iou(reference, detected[index].mask), 3))
                 if row["kept_reference"] and cid in checked:  # how far it is from the checked reference
                     against = bd.boundary_distance(reference, bd.polygons_mask(checked[cid], size), 1.0)
                     row["reference_vs_checked_px"] = max(against.outward_px, against.inward_px)
@@ -105,7 +99,7 @@ def report(rows: list[dict]) -> str:
              "|---|---|---|---|---|---|"]
     for r in sorted((r for r in rows if r["matched"] and r["mentor"]), key=worst):
         vs = f"{r['reference_vs_checked_px']:.1f} px" if "reference_vs_checked_px" in r else "no checked reference"
-        lines.append(f"| {r['file'][:-5]} / {r['coco_annotation']} | {r['mentor']} | {r['outward_px']:.1f} px | "
+        lines.append(f"| {Path(r['file']).stem} / {r['coco_annotation']} | {r['mentor']} | {r['outward_px']:.1f} px | "
                      f"{r['inward_px']:.1f} px | {100 * worst(r):.2f}% | {vs} |")
     tight = [worst(r) for r in rows if r["matched"] and r["mentor"] == "tight"]
     rejected = [worst(r) for r in rows if r["matched"] and r["mentor"] == "not tight"]

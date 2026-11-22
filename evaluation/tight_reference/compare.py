@@ -19,7 +19,6 @@ import sys
 import tempfile
 import zipfile
 
-import cv2
 import numpy as np
 from PIL import Image
 
@@ -28,6 +27,8 @@ REPO = HERE.parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from backend.app.services import boundary_fit as fit_module  # noqa: E402
+from backend.app.services.boundary_distance import mask_iou, polygons_mask  # noqa: E402
+from evaluation.tight_reference import common  # noqa: E402
 
 KEEP_SHARE = 0.95  # the suggested mark passes this share of the redrawn outlines
 
@@ -52,15 +53,8 @@ def people(document):
     return out
 
 
-def _mask(polygons, size):
-    mask = np.zeros((size[1], size[0]), np.uint8)
-    for polygon in polygons:
-        cv2.fillPoly(mask, [np.rint(np.asarray(polygon, float)).astype(np.int32)], 1)
-    return mask.astype(bool)
-
-
 def match(original, redrawn, size):
-    """{redrawn key: original COCO id or None}. Unknown keys are matched by overlap (at least 0.3)."""
+    """{redrawn key: original COCO id or None}. Unknown keys are matched by overlap (common.MIN_MATCH_IOU)."""
     out, taken = {}, set()
     for key in redrawn:
         if not isinstance(key, tuple) and key in original:
@@ -69,14 +63,12 @@ def match(original, redrawn, size):
     for key, polygons in redrawn.items():
         if key in out:
             continue
-        mask = _mask(polygons, size)
-        best, best_iou = None, 0.3
+        mask = polygons_mask(polygons, size)
+        best, best_iou = None, common.MIN_MATCH_IOU
         for cid, original_polygons in original.items():
             if cid in taken:
                 continue
-            other = _mask(original_polygons, size)
-            union = (mask | other).sum()
-            iou = (mask & other).sum() / union if union else 0.0
+            iou = mask_iou(mask, polygons_mask(original_polygons, size))
             if iou >= best_iou:
                 best, best_iou = cid, iou
         out[key] = best
@@ -87,15 +79,15 @@ def match(original, redrawn, size):
 
 def compare(kit: Path, returned: Path, review: Path | None = None) -> dict:
     """Score every matched person, or with ``review`` only those whose verdict there is "reference"."""
-    manifest = json.loads((kit / "kit_manifest.json").read_text(encoding="utf-8"))
-    verdicts = json.loads(review.read_text(encoding="utf-8"))["people"] if review else None
+    manifest = common.load_manifest(kit)
+    verdicts = common.load_review(review) if review else None
     rows, added, missing, missing_files, left_out = [], 0, 0, [], 0
     for photo in manifest["photos"]:
         if not (returned / photo["file"]).is_file():
             missing_files.append(photo["file"])
             continue
-        original = json.loads((kit / photo["file"]).read_text(encoding="utf-8"))
-        redrawn = json.loads((returned / photo["file"]).read_text(encoding="utf-8"))
+        original = common.load_json(kit / photo["file"])
+        redrawn = common.load_json(returned / photo["file"])
         size = (original["imageWidth"], original["imageHeight"])
         image = returned / photo["image"] if (returned / photo["image"]).is_file() else kit / photo["image"]
         distance = fit_module.edge_distance(np.array(Image.open(image).convert("RGB")))
@@ -106,7 +98,7 @@ def compare(kit: Path, returned: Path, review: Path | None = None) -> dict:
         for key, cid in matched.items():
             if cid is None:
                 continue
-            if verdicts is not None and verdicts.get(str(cid), {}).get("verdict") != "reference":
+            if verdicts is not None and not common.is_reference(verdicts, cid):
                 left_out += 1
                 continue
             before = fit_module.boundary_fit(distance, before_people[cid])

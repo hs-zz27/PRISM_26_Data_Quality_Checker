@@ -29,11 +29,11 @@ REPO = HERE.parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from backend.app.services import boundary_distance as bd  # noqa: E402
-from evaluation.tight_reference import draw  # noqa: E402
+from evaluation.tight_reference import common, draw  # noqa: E402
 from evaluation.tight_reference.compare import people  # noqa: E402
 
 RESULTS = HERE / "agreement_results.json"
-KEEP_SHARE = 0.90  # the threshold examined sends this share of the kept references through
+PASSING_SHARE = 0.90  # the threshold examined lets this share of the kept references through
 
 
 def spread(reference, variants: dict, size) -> dict:
@@ -48,18 +48,17 @@ def spread(reference, variants: dict, size) -> dict:
     return out
 
 
-def run(kit: Path, review: Path, checkpoint: Path = draw.SAM_CHECKPOINT) -> dict:
-    from segment_anything import SamPredictor, sam_model_registry
-
+def run(kit: Path = common.KIT, review: Path = common.REVIEW, checkpoint: Path = common.SAM_CHECKPOINT) -> dict:
     from backend.app.inference.person_segmenter import get_segmenter
 
-    manifest = json.loads((kit / "kit_manifest.json").read_text(encoding="utf-8"))
-    verdicts = json.loads(review.read_text(encoding="utf-8"))["people"]
+    manifest = common.load_manifest(kit)
+    verdicts = common.load_review(review)
     segmenter = get_segmenter()
-    predictor = SamPredictor(sam_model_registry["vit_b"](checkpoint=str(checkpoint)).eval())
+    predictor = common.load_sam(checkpoint)
+    others = [prompt for prompt in draw.PROMPTS if prompt != draw.DEFAULT_PROMPT]
     rows, encode_seconds, predict_seconds, predictions = [], [], 0.0, 0
     for entry in manifest["photos"]:
-        document = json.loads((kit / entry["file"]).read_text(encoding="utf-8"))
+        document = common.load_json(kit / entry["file"])
         image = Image.open(kit / entry["image"]).convert("RGB")
         photo, size = np.array(image), image.size
         started = time.perf_counter()
@@ -73,15 +72,15 @@ def run(kit: Path, review: Path, checkpoint: Path = draw.SAM_CHECKPOINT) -> dict
             predict_seconds += time.perf_counter() - started
             predictions += len(people(document))
             drawings[prompt] = people(redrawn)
-        for cid, reference in drawings[draw.PROMPTS[0]].items():
+        for cid, reference in drawings[draw.DEFAULT_PROMPT].items():
             if isinstance(cid, tuple):
                 continue
             verdict = verdicts.get(str(cid), {})
-            others = {p: drawings[p].get(cid) for p in draw.PROMPTS[1:]}
+            variants = {prompt: drawings[prompt].get(cid) for prompt in others}
             rows.append({"file": entry["file"], "category": entry["category"], "coco_annotation": cid,
                          "verdict": verdict.get("verdict"), "reason": verdict.get("reason"),
-                         "diagonal_px": float(np.hypot(*size)), "spread_px": spread(reference, others, size)})
-        print(f"{entry['file']}: {len(drawings[draw.PROMPTS[0]])} people", flush=True)
+                         "diagonal_px": float(np.hypot(*size)), "spread_px": spread(reference, variants, size)})
+        print(f"{entry['file']}: {len(drawings[draw.DEFAULT_PROMPT])} people", flush=True)
     return {"people": rows, "timing": {
         "device": "cpu", "photos": len(encode_seconds),
         "encode_seconds_median": round(float(np.median(encode_seconds)), 2),
@@ -102,7 +101,7 @@ def analyse(result: dict) -> dict:
     k, x = np.array([disagreement(r) for r in kept]), np.array([disagreement(r) for r in left_out])
     # Chance that a left-out person disagrees more than a kept one (ties count half): the area under the ROC curve.
     auc = float(np.mean([(a > b) + 0.5 * (a == b) for a in x for b in k])) if len(k) and len(x) else None
-    threshold = float(np.quantile(k[np.isfinite(k)], KEEP_SHARE)) if np.isfinite(k).any() else None
+    threshold = float(np.quantile(k[np.isfinite(k)], PASSING_SHARE)) if np.isfinite(k).any() else None
     return {"kept": len(kept), "left_out": len(left_out), "auc": auc, "threshold_diagonal_fraction": threshold,
             "kept_over_threshold": int(np.sum(k > threshold)) if threshold is not None else None,
             "left_out_over_threshold": int(np.sum(x > threshold)) if threshold is not None else None,
@@ -116,12 +115,12 @@ def report(result: dict, summary: dict) -> str:
     for row in sorted(result["people"], key=disagreement, reverse=True):
         value = disagreement(row)
         shown = "a prompt failed" if not np.isfinite(value) else f"{100 * value:.2f}% ({value * row['diagonal_px']:.1f} px)"
-        lines.append(f"| {row['file'][:-5]} / {row['coco_annotation']} | {row['category']} | {row['verdict']} | "
+        lines.append(f"| {Path(row['file']).stem} / {row['coco_annotation']} | {row['category']} | {row['verdict']} | "
                      f"{shown} | {row['reason'] or ''} |")
     s, t = summary, result["timing"]
     lines += ["", f"Median spread: kept {100 * s['kept_median']:.2f}% of the diagonal, left out "
               f"{100 * s['left_out_median']:.2f}%. Chance a left-out person spreads more than a kept one: {s['auc']:.2f}.",
-              f"A threshold passing {100 * KEEP_SHARE:.0f}% of the {s['kept']} kept references "
+              f"A threshold passing {100 * PASSING_SHARE:.0f}% of the {s['kept']} kept references "
               f"({100 * s['threshold_diagonal_fraction']:.2f}% of the diagonal) catches {s['left_out_over_threshold']} "
               f"of the {s['left_out']} left out.",
               f"Timing on {t['device']}: {t['encode_seconds_median']} s to read a photo (median of {t['photos']}), "
@@ -131,9 +130,9 @@ def report(result: dict, summary: dict) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--kit", type=Path, default=HERE / "kit")
-    parser.add_argument("--review", type=Path, default=HERE / "review.json")
-    parser.add_argument("--checkpoint", type=Path, default=draw.SAM_CHECKPOINT)
+    parser.add_argument("--kit", type=Path, default=common.KIT)
+    parser.add_argument("--review", type=Path, default=common.REVIEW)
+    parser.add_argument("--checkpoint", type=Path, default=common.SAM_CHECKPOINT)
     parser.add_argument("--saved", action="store_true", help="reprint the saved results without running the models")
     args = parser.parse_args()
     if args.saved:

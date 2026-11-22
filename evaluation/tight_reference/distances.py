@@ -24,10 +24,13 @@ REPO = HERE.parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from backend.app.services import boundary_distance as bd  # noqa: E402
+from evaluation.tight_reference import common  # noqa: E402
 from evaluation.tight_reference.compare import match, people  # noqa: E402
 
 SIR_LABELS = REPO / "evaluation/boundary_fit/sir_labels.json"
 DIAGONAL_FRACTIONS = (0.005, 0.0075, 0.01, 0.02)  # published boundary tolerances, as shares of the diagonal
+SHOWN_FRACTION = 0.01                               # the tolerance shown in the printed table
+COCO_DIAGONAL_PX = 800.0                            # the diagonal of a 640x480 photo, to show a tolerance in pixels
 
 
 def sir_verdicts(path: Path = SIR_LABELS) -> tuple[dict[int, str], dict[int, str]]:
@@ -40,30 +43,31 @@ def sir_verdicts(path: Path = SIR_LABELS) -> tuple[dict[int, str], dict[int, str
 
 
 def measure(kit: Path, drawn: Path, review: Path, labels: Path = SIR_LABELS) -> list[dict]:
-    manifest = json.loads((kit / "kit_manifest.json").read_text(encoding="utf-8"))
-    kept = json.loads(review.read_text(encoding="utf-8"))["people"]
+    manifest = common.load_manifest(kit)
+    kept = common.load_review(review)
     verdicts, _ = sir_verdicts(labels)
     rows = []
     for photo in manifest["photos"]:
-        original = json.loads((kit / photo["file"]).read_text(encoding="utf-8"))
-        redrawn = json.loads((drawn / photo["file"]).read_text(encoding="utf-8"))
+        original = common.load_json(kit / photo["file"])
+        redrawn = common.load_json(drawn / photo["file"])
         size = (original["imageWidth"], original["imageHeight"])
         before, after = people(original), people(redrawn)
         for key, cid in match(before, after, size).items():
-            if cid is None or kept.get(str(cid), {}).get("verdict") != "reference":
+            if cid is None or not common.is_reference(kept, cid):
                 continue
             coco, reference = bd.polygons_mask(before[cid], size), bd.polygons_mask(after[key], size)
+            results = {fraction: bd.boundary_distance(coco, reference, bd.tolerance_for(size, fraction))
+                       for fraction in DIAGONAL_FRACTIONS}
             row = {"file": photo["file"], "category": photo["category"], "coco_annotation": cid,
-                   "mentor": verdicts.get(cid), "diagonal_px": float(np.hypot(*size)), "by_tolerance": {}}
-            for fraction in DIAGONAL_FRACTIONS:
-                result = bd.boundary_distance(coco, reference, bd.tolerance_for(size, fraction))
-                row["by_tolerance"][str(fraction)] = {
-                    "tolerance_px": result.tolerance_px, "outward_share": result.outward_share,
-                    "inward_share": result.inward_share, "boundary_iou": result.boundary_iou,
-                    "agreement": result.agreement, "too_small": result.too_small}
-            row.update(outward_px=result.outward_px, outward_max_px=result.outward_max_px,
-                       inward_px=result.inward_px, inward_max_px=result.inward_max_px,
-                       mask_iou=result.mask_iou, reference_height_px=result.reference_height_px)
+                   "mentor": verdicts.get(cid), "diagonal_px": float(np.hypot(*size)), "by_tolerance": {
+                       str(fraction): {"tolerance_px": r.tolerance_px, "outward_share": r.outward_share,
+                                       "inward_share": r.inward_share, "boundary_iou": r.boundary_iou,
+                                       "agreement": r.agreement, "too_small": r.too_small}
+                       for fraction, r in results.items()}}
+            distances = results[DIAGONAL_FRACTIONS[0]]  # the distances themselves do not depend on the tolerance
+            row.update(outward_px=distances.outward_px, outward_max_px=distances.outward_max_px,
+                       inward_px=distances.inward_px, inward_max_px=distances.inward_max_px,
+                       mask_iou=distances.mask_iou, reference_height_px=distances.reference_height_px)
             rows.append(row)
     return rows
 
@@ -81,7 +85,7 @@ def calibrate(rows: list[dict]) -> dict:
     fraction = max(worst(r) for r in tight)
     return {
         "tolerance_diagonal_fraction": fraction,
-        "tolerance_px_at_640x480": fraction * 800.0,
+        "tolerance_px_at_640x480": fraction * COCO_DIAGONAL_PX,
         "tight_passing": sum(worst(r) <= fraction for r in tight), "tight": len(tight),
         "rejected_failing": sum(worst(r) > fraction for r in rejected), "rejected": len(rejected),
         "closest_rejected_diagonal_fraction": min((worst(r) for r in rejected), default=None),
@@ -89,16 +93,16 @@ def calibrate(rows: list[dict]) -> dict:
     }
 
 
-def report(rows: list[dict], calibration: dict) -> str:
-    _, names = sir_verdicts()
-    one = str(0.01)
+def report(rows: list[dict], calibration: dict, labels: Path = SIR_LABELS) -> str:
+    _, names = sir_verdicts(labels)
+    one = str(SHOWN_FRACTION)
     lines = ["| Person | Mentor | Outward 95% | Outward max | Inward 95% | Inward max | Mask IoU | Boundary IoU at 1% | Agreement |",
              "|---|---|---|---|---|---|---|---|---|"]
     judged = sorted((r for r in rows if r["mentor"]), key=lambda r: (r["mentor"] != "tight", r["outward_px"]))
     for r in judged:
         t = r["by_tolerance"][one]
         name = names.get(r["coco_annotation"], "")
-        lines.append(f"| {r['file'][:-5]} / {r['coco_annotation']}{' ' + name if name else ''} | {r['mentor']} | "
+        lines.append(f"| {Path(r['file']).stem} / {r['coco_annotation']}{' ' + name if name else ''} | {r['mentor']} | "
                      f"{r['outward_px']:.1f} px | {r['outward_max_px']:.1f} px | {r['inward_px']:.1f} px | "
                      f"{r['inward_max_px']:.1f} px | {r['mask_iou']:.3f} | {t['boundary_iou']:.3f} | {t['agreement']:.3f} |")
     lines += ["", "| Kind of photo | People | Outward 95% (median) | Inward 95% (median) | Agreement at 1% (median) |",
@@ -122,9 +126,9 @@ def report(rows: list[dict], calibration: dict) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--kit", type=Path, default=HERE / "kit")
-    parser.add_argument("--drawn", type=Path, default=HERE / "drawn")
-    parser.add_argument("--review", type=Path, default=HERE / "review.json")
+    parser.add_argument("--kit", type=Path, default=common.KIT)
+    parser.add_argument("--drawn", type=Path, default=common.DRAWN)
+    parser.add_argument("--review", type=Path, default=common.REVIEW)
     args = parser.parse_args()
     measured = measure(args.kit, args.drawn, args.review)
     calibration = calibrate(measured)

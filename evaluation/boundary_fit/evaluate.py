@@ -18,7 +18,6 @@ import io
 import json
 from pathlib import Path
 import sys
-import zlib
 import zipfile
 
 import cv2
@@ -165,46 +164,51 @@ def person_check_table(cases):
         print(f"| {label} | {sum(count.values())} | {count['pass']} | {count['fail']} | {count['unsure']} |")
 
 
-def pack_tables(edge=fit_module.edge_distance, every=1, show=True):
+def pack_tables(edge=fit_module.edge_distance, show=True):
     clean_path, error_path = PACK / "archives/labelme_pack_clean.zip", PACK / "archives/labelme_pack_errors.zip"
     if not clean_path.is_file():
         if show:
             print("\nThe LabelMe person pack is not built; its tables are skipped.")
         return None
-    clean, errors = zipfile.ZipFile(clean_path), zipfile.ZipFile(error_path)
     key = json.loads((PACK / "answer_key.json").read_text(encoding="utf-8"))
-    photos, maps = {}, {}
+    with zipfile.ZipFile(clean_path) as clean, zipfile.ZipFile(error_path) as errors:
+        maps, documents = {}, {}
 
-    def distance(name):
-        if name not in maps:
-            photos[name] = np.array(Image.open(io.BytesIO(clean.read(name))).convert("RGB"))
-            maps[name] = edge(photos[name])
-        return maps[name]
+        def distance(name):  # the photo's edge-distance map, worked out once
+            if name not in maps:
+                maps[name] = edge(np.array(Image.open(io.BytesIO(clean.read(name))).convert("RGB")))
+            return maps[name]
 
-    shares, drops, busy, outcomes = [], [], 0, collections.Counter()
-    for name in sorted(n for n in clean.namelist() if n.endswith(".json"))[::every]:
-        document = json.loads(clean.read(name))
-        size = (document["imageWidth"], document["imageHeight"])
-        for indexes in people(document):
-            points = document["shapes"][indexes[0]]["points"]
-            ys = [p[1] for p in points]
-            if len(indexes) > 1 or max(ys) - min(ys) < MIN_HEIGHT:
+        def document(archive, name):  # a pack file, parsed once
+            if (archive.filename, name) not in documents:
+                documents[archive.filename, name] = json.loads(archive.read(name))
+            return documents[archive.filename, name]
+
+        shares, drops, busy, outcomes = [], [], 0, collections.Counter()
+        for name in sorted(n for n in clean.namelist() if n.endswith(".json")):
+            labelled = document(clean, name)
+            size = (labelled["imageWidth"], labelled["imageHeight"])
+            photo = name.removesuffix(".json") + ".jpg"
+            for indexes in people(labelled):
+                points = labelled["shapes"][indexes[0]]["points"]
+                ys = [p[1] for p in points]
+                if len(indexes) > 1 or max(ys) - min(ys) < MIN_HEIGHT:
+                    continue
+                result = score(distance(photo), labelled, indexes)
+                shares.append(result.share_on_edge)
+                busy += result.busy
+                outcomes[fit_module.provisional_outcome(result)] += 1
+                moved = fit_module.moved_outward([points], size, 4)
+                if moved:
+                    drops.append(result.share_on_edge - fit_module.boundary_fit(distance(photo), moved).share_on_edge)
+        fell = collections.defaultdict(list)
+        for case in key["cases"]:
+            if case.get("family") not in ("loose", "shrunk", "part"):
                 continue
-            result = score(distance(name[:-5] + ".jpg"), document, indexes)
-            shares.append(result.share_on_edge)
-            busy += result.busy
-            outcomes[fit_module.provisional_outcome(result)] += 1
-            moved = fit_module.moved_outward([points], size, 4)
-            if moved:
-                drops.append(result.share_on_edge - fit_module.boundary_fit(distance(name[:-5] + ".jpg"), moved).share_on_edge)
-    fell = collections.defaultdict(list)
-    for case in key["cases"]:
-        if case.get("family") not in ("loose", "shrunk", "part") or (every > 1 and zlib.crc32(case["file"].encode()) % every):
-            continue
-        index = int(case["shape_key"].rsplit("/", 1)[1])
-        before = fit_module.boundary_fit(distance(case["image"]), [json.loads(clean.read(case["file"]))["shapes"][index]["points"]])
-        after = fit_module.boundary_fit(distance(case["image"]), [json.loads(errors.read(case["file"]))["shapes"][index]["points"]])
-        fell[case["error"]].append((before.share_on_edge, after.share_on_edge))
+            index = int(case["shape_key"].rsplit("/", 1)[1])
+            before = fit_module.boundary_fit(distance(case["image"]), [document(clean, case["file"])["shapes"][index]["points"]])
+            after = fit_module.boundary_fit(distance(case["image"]), [document(errors, case["file"])["shapes"][index]["points"]])
+            fell[case["error"]].append((before.share_on_edge, after.share_on_edge))
     if show:
         values = np.array(shares)
         print(f"\nPack: {len(values)} one-part human outlines at least {MIN_HEIGHT} px tall, {len(maps)} photos.")
@@ -241,7 +245,7 @@ if __name__ == "__main__":
         print("|---|---|---|---|---|---|---|---|")
         for name, edge in VARIANTS.items():
             good, rest = mentor_table(cases, names, edge, show=False)
-            shares, drops, fell = pack_tables(edge, every=1, show=False) or ([], [], {})
+            shares, drops, fell = pack_tables(edge, show=False) or ([], [], {})
             fell_by = {k: 100 * float(np.mean([a - b >= 0.10 for a, b in v])) for k, v in fell.items()}
             print(f"| {name} | {100 * min(good):.1f}% | {100 * max(rest):.1f}% | {sum(r >= min(good) for r in rest)} of {len(rest)} | "
                   f"{100 * float(np.median(shares)):.1f}% | {100 * float(np.median(drops)):.1f} | "

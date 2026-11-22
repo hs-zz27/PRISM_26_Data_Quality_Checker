@@ -10,19 +10,24 @@ annotation id, to copy his answers into evaluation/boundary_fit/sir_labels.json)
 
   .venv/bin/python -B evaluation/tight_reference/verdict_sheet.py
 """
+from __future__ import annotations
+
 import json
-import subprocess
 from pathlib import Path
+import sys
 
-import numpy as np
-from PIL import Image, ImageDraw
-
-from sheet_tools import CHROME, CSS, label, outline, uri
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+from evaluation.tight_reference import common  # noqa: E402
+from evaluation.tight_reference.sheet_tools import CSS, crop, print_pdf, shapes_of, whole  # noqa: E402
+
 OUT = HERE / "review_sheet"
 YARDSTICK = {1236789: ("000000258388", "the fire performer"), 431398: ("000000476514", "the bride")}
-WHITE = (255, 255, 255)
+YARDSTICK_SIZE_PX = 480  # the two approved outlines are shown larger than the ones to judge
 EXTRA_CSS = """section.photo { break-before: auto; break-inside: avoid; margin: 0 0 6mm; }
 section.single { display: inline-block; width: 31.5%; margin-right: 1.5%; vertical-align: top; }
 section.single .card { width: 100%; } .yardstick img { max-height: 92mm; width: auto; max-width: 100%; }
@@ -34,62 +39,30 @@ table.answers { border-collapse: collapse; width: 100%; } table.answers td, tabl
 padding: 3pt 5pt; font-size: 9.5pt; text-align: left; } table.answers td.n { width: 8%; } table.answers td.c { width: 16%; }"""
 
 
-def shapes_of(document, cid):
-    return [s["points"] for s in document["shapes"] if s.get("description") == f"COCO annotation {cid}"]
-
-
-def crop(photo, polygons, size=330):
-    pts = np.vstack([np.asarray(p) for p in polygons])
-    x0, y0 = max(0, pts[:, 0].min() - 12), max(0, pts[:, 1].min() - 12)
-    x1, y1 = min(photo.width, pts[:, 0].max() + 12), min(photo.height, pts[:, 1].max() + 12)
-    scale = min(4.0, size / max(x1 - x0, y1 - y0))
-    image = photo.crop((int(x0), int(y0), int(x1), int(y1))).resize(
-        (round((x1 - x0) * scale), round((y1 - y0) * scale)), Image.LANCZOS)
-    draw = ImageDraw.Draw(image)
-    for polygon in polygons:
-        outline(draw, polygon, scale, int(x0), int(y0), WHITE, 2)
-    return uri(image)
-
-
-def whole(photo, numbered: dict):
-    """The photo at twice its size with every numbered person's outline and number."""
-    image = photo.resize((photo.width * 2, photo.height * 2), Image.LANCZOS)
-    draw = ImageDraw.Draw(image)
-    for polygons in numbered.values():
-        for polygon in polygons:
-            outline(draw, polygon, 2, 0, 0, WHITE, 4)
-    for number, polygons in numbered.items():
-        pts = np.vstack([np.asarray(p) for p in polygons]) * 2
-        top = pts[pts[:, 1].argmin()]
-        label(draw, (top[0] - 14, top[1]), str(number), 30, image.size)
-    return uri(image)
-
-
 def people_to_judge(kit: Path, review: dict):
     """[(photo entry, [coco ids])] in kit order: kept references outside the mentor's own sheet."""
-    manifest = json.loads((kit / "kit_manifest.json").read_text(encoding="utf-8"))
     out = []
-    for entry in manifest["photos"]:
+    for entry in common.load_manifest(kit)["photos"]:
         if entry["category"] == "mentor_sheet":
             continue
-        ids = [cid for cid in entry["coco_annotations"] if review.get(str(cid), {}).get("verdict") == "reference"]
+        ids = [cid for cid in entry["coco_annotations"] if common.is_reference(review, cid)]
         if ids:
             out.append((entry, ids))
     return out
 
 
-def main(kit: Path = HERE / "kit", review_path: Path = HERE / "review.json"):
-    review = json.loads(review_path.read_text(encoding="utf-8"))["people"]
+def main(kit: Path = common.KIT, review_path: Path = common.REVIEW):
+    review = common.load_review(review_path)
     groups = people_to_judge(kit, review)
     key, sections, number = {}, [], 0
     for entry, ids in groups:
-        document = json.loads((kit / entry["file"]).read_text(encoding="utf-8"))
+        document = common.load_json(kit / entry["file"])
         photo = Image.open(kit / entry["image"]).convert("RGB")
         numbered = {}
         for cid in ids:
             number += 1
             numbered[number] = shapes_of(document, cid)
-            key[number] = {"coco_annotation": cid, "photo": entry["file"][:-5]}
+            key[number] = {"coco_annotation": cid, "photo": Path(entry["file"]).stem}
         people = "".join(
             f'<div class="card"><h3>Outline {n}</h3><img src="{crop(photo, polygons)}">'
             f'<p class="answer"><span class="box"></span>Tight enough<br><span class="box"></span>Not tight enough'
@@ -101,9 +74,9 @@ def main(kit: Path = HERE / "kit", review_path: Path = HERE / "review.json"):
                         f'<div class="cards">{people}</div></section>')
     yardstick = ""
     for cid, (stem, name) in YARDSTICK.items():
-        document = json.loads((kit / f"{stem}.json").read_text(encoding="utf-8"))
+        document = common.load_json(kit / f"{stem}.json")
         photo = Image.open(kit / f"{stem}.jpg").convert("RGB")
-        yardstick += (f'<figure class="yardstick"><img src="{crop(photo, shapes_of(document, cid), 480)}">'
+        yardstick += (f'<figure class="yardstick"><img src="{crop(photo, shapes_of(document, cid), size=YARDSTICK_SIZE_PX)}">'
                       f'<figcaption>{name.capitalize()}: you marked this outline tight</figcaption></figure>')
     rows = "".join(f'<tr><td class="n">{n}</td><td class="c"><span class="box"></span></td>'
                    f'<td class="c"><span class="box"></span></td><td></td></tr>' for n in key)
@@ -129,8 +102,7 @@ def main(kit: Path = HERE / "kit", review_path: Path = HERE / "review.json"):
         {"note": "Number on the verdict sheet -> COCO annotation id. Record the mentor's answers in "
                  "evaluation/boundary_fit/sir_labels.json.", "outlines": key}, indent=2) + "\n", encoding="utf-8")
     pdf = OUT / "coco_outline_verdicts.pdf"
-    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}",
-                    page.as_uri()], check=True, capture_output=True, timeout=180)
+    print_pdf(page, pdf)
     print(f"{len(key)} outlines on {len(groups)} photos -> {pdf}")
 
 

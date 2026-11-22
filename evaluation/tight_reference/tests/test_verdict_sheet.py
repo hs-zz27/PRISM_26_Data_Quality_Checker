@@ -2,10 +2,8 @@
 import importlib.util
 import json
 from pathlib import Path
-import sys
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HERE))  # verdict_sheet imports sheet_tools from its own folder, as when run as a script
 SPEC = importlib.util.spec_from_file_location("tight_reference_verdict_sheet", HERE / "verdict_sheet.py")
 v = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v)
