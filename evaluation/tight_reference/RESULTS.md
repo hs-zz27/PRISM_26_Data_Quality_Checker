@@ -159,3 +159,38 @@ by itself**, at least where people overlap or are partly hidden, until the refer
 from both the outline and the person model, a stronger model (HQ-SAM, or ViT-L/H with the GPU), and the
 mentor's verdicts on more outlines are the ways to test next. The references in `drawn/` stay valid for setting
 the tolerance, because each was checked by eye.
+
+## Which people the measure can judge in an audit
+
+The bad references above share a cause that an audit can see without a reference: the person overlaps or
+touches someone else, is drawn in pieces, or carries something. `independent.py` now records three plain
+facts for each person and tests a rule that sends such people to a reviewer instead of judging them:
+
+- **several parts**: the outline is drawn in more than one piece (partly hidden);
+- **touches another person**: the outline comes within 1% of the diagonal of another annotation or of
+  another person the model found (the distance was fixed before looking at the results);
+- **carries something**: a backpack, umbrella, handbag or suitcase the person model found touches them.
+  Whether that belongs to the person is a guideline question; one reference included a hiker's backpack
+  that the checked reference left out.
+
+| Send to a reviewer when | Sent (of 45 checked) | Badly off, sent (of 11) | Badly off, judged anyway | Good, sent |
+|---|---|---|---|---|
+| drawn in more than one part | 4 | 4 | 7 | 0 |
+| touches another person | 25 | 10 | 1 | 15 |
+| carries something | 8 | 3 | 8 | 5 |
+| in pieces, touching someone or carrying something | 26 | 11 | 0 | 15 |
+
+- **The rule catches every bad reference here.** Of the 19 people it would judge, 17 have a reference within
+  1.4 px of the checked one. One is 3 px off and one 7 px off (a tennis player behind the net); 7 px is more
+  than the 3.7 px tolerance, so that person could still be judged wrongly.
+- **Four of the 19 are on the mentor's sheet, and the measure agrees with him on all four**: the fire
+  performer lies at 0.39% of the diagonal, his three rejected outlines at 0.95-1.38%.
+- **Most people still go to a reviewer**: 45 of the 68 people the model found, nearly all of the crowd
+  (17 of 18) and of his busy action photos, but only 1 of the 8 single people.
+- **Fitted after the fact, in part.** "Carries something" was added after seeing the one miss of the first
+  two facts. It rests on a known cause rather than a tuned number, but it needs fresh photos to confirm.
+
+So the measure can be wired in for people who stand apart: judge them against a reference drawn from the
+person model, and send everyone who overlaps, touches, is in pieces or carries something to a reviewer with
+the places that differ marked. No outline should pass automatically while the tolerance rests on two tight
+examples.

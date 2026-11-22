@@ -34,6 +34,8 @@ from evaluation.tight_reference.distances import sir_verdicts  # noqa: E402
 CORE_FRACTION, MIN_CORE_PX = 0.03, 3  # points inside the person are taken this far inside the model's mask
 BAD_REFERENCE = 0.01  # a reference farther than this share of the diagonal from the checked one is badly off
 AGREEMENT_CUTS = (0.80, 0.85, 0.90)
+TOUCH_FRACTION = 0.01  # an outline within this share of the diagonal of another person touches them
+LOW_AGREEMENT = 0.85   # below this IoU the person model and the reference disagree (looked at after the fact)
 
 
 def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
@@ -72,15 +74,29 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
         image = Image.open(kit / entry["image"]).convert("RGB")
         size = image.size
         predictor.set_image(np.array(image))
-        detected = segmenter.segment(image).people
+        segmentation = segmenter.segment(image)
+        detected, carried = segmentation.people, segmentation.carried
+        everyone = {cid: bd.polygons_mask(polygons, size) for cid, polygons in people(document).items()}
+        reach = draw.disk(max(1, round(TOUCH_FRACTION * float(np.hypot(*size)))))
         for cid, polygons in people(document).items():
-            coco = bd.polygons_mask(polygons, size)
+            coco = everyone[cid]
             overlaps = [bd.mask_iou(coco, person.mask) for person in detected]
+            index = int(np.argmax(overlaps)) if overlaps and max(overlaps) >= common.MIN_MATCH_IOU else None
+            others = np.zeros_like(coco)
+            for other, mask in everyone.items():
+                if other != cid:
+                    others |= mask
+            for number, person in enumerate(detected):
+                if number != index:
+                    others |= person.mask
             row = {"file": entry["file"], "category": entry["category"], "coco_annotation": cid,
                    "mentor": verdicts.get(cid), "kept_reference": common.is_reference(kept, cid),
-                   "diagonal_px": float(np.hypot(*size)), "matched": False}
-            if overlaps and max(overlaps) >= common.MIN_MATCH_IOU:
-                index = int(np.argmax(overlaps))
+                   "diagonal_px": float(np.hypot(*size)), "parts": len(polygons),
+                   "touches_other": bool((cv2.dilate(coco.astype(np.uint8), reach) > 0)[others].any()),
+                   "carries": bool(index is not None and any(
+                       ((cv2.dilate(detected[index].mask.astype(np.uint8), reach) > 0) & item).any() for item in carried)),
+                   "matched": False}
+            if index is not None:
                 reference = reference_from_detection(predictor, detected, index)
                 result = bd.boundary_distance(coco, reference, 1.0)
                 row.update(matched=True, outward_px=result.outward_px, inward_px=result.inward_px,
@@ -118,7 +134,26 @@ def report(rows: list[dict]) -> str:
         flagged = [r for r in checked if r["model_vs_reference_iou"] < cut]
         lines.append(f"| {cut:.2f} | {len(flagged)} | {sum(r in bad for r in flagged)} | "
                      f"{sum(r not in flagged for r in bad)} |")
+    lines += ["", f"Rules that send a person to a reviewer instead of judging them, on the {len(checked)} checked "
+              f"references ({len(bad)} badly off):", "",
+              "| Send to a reviewer when | Sent | Badly off, sent | Badly off, judged anyway | Good, sent |",
+              "|---|---|---|---|---|"]
+    for name, rule in GATES.items():
+        sent = [r for r in checked if rule(r)]
+        lines.append(f"| {name} | {len(sent)} | {sum(r in bad for r in sent)} | {sum(r not in sent for r in bad)} | "
+                     f"{sum(r not in bad for r in sent)} |")
     return "\n".join(lines)
+
+
+GATES = {
+    "drawn in more than one part": lambda r: r["parts"] > 1,
+    "touches another person": lambda r: r["touches_other"],
+    "model and reference disagree": lambda r: r["model_vs_reference_iou"] < LOW_AGREEMENT,
+    "carries a bag, umbrella or suitcase": lambda r: r["carries"],
+    "more than one part, or touches another person": lambda r: r["parts"] > 1 or r["touches_other"],
+    "in pieces, touching someone or carrying something":
+        lambda r: r["parts"] > 1 or r["touches_other"] or r["carries"],
+}
 
 
 if __name__ == "__main__":

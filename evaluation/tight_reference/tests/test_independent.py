@@ -42,3 +42,10 @@ def test_the_prompt_comes_from_the_person_model_and_the_result_stays_off_other_p
     assert inside and all(inside) and on_other and all(on_other)
     assert reference[150, 120] and not reference[150, 190]  # the neighbour's body is taken out
     assert not (reference & cv2.erode(other.mask.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)).any()
+
+
+def test_a_person_in_pieces_touching_someone_or_carrying_something_goes_to_a_reviewer():
+    alone = {"parts": 1, "touches_other": False, "carries": False, "model_vs_reference_iou": 0.95}
+    rule = ind.GATES["in pieces, touching someone or carrying something"]
+    assert not rule(alone)
+    assert rule({**alone, "parts": 2}) and rule({**alone, "touches_other": True}) and rule({**alone, "carries": True})

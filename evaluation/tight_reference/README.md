@@ -73,7 +73,8 @@ a small set of outlines drawn to his standard, and uses them to set the boundary
 
 8. **A reference without the outline's help:** `.venv/bin/python -B evaluation/tight_reference/independent.py`
    (about 1 minute) draws each reference from the person model alone, as an audit would have to, and measures
-   how often it is badly off compared with the checked references. Writes `independent_results.json`.
+   how often it is badly off compared with the checked references, and which people a simple rule (in pieces,
+   touching someone, carrying something) should send to a reviewer instead. Writes `independent_results.json`.
 
 The kit starts from COCO's outlines, which is faster than drawing from nothing. The risk is that the person
 redrawing leaves some outlines as they were; the guide asks for every outline to be checked, and the compare
