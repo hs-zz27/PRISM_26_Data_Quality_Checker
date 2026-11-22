@@ -55,7 +55,7 @@ def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
     x0, y0, x1, y1 = detected[index].box  # inclusive: the prompt box ends one past the last pixel
     cutout, _ = draw.sam_cutout(predictor, np.array([x0, y0, x1 + 1, y1 + 1], float),
                                 draw.interior_points(core, draw.PROMPT_POINTS, spacing),
-                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask)
+                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask, refine=False)
     return cutout & ~(shrunk_others > 0)
 
 

@@ -240,27 +240,38 @@ DEFAULT_PROMPT = "box, inside and neighbours"
 WIDER_BOX_SHARE = 0.10                     # "wider box" widens COCO's box by this share of its size on every side
 
 
+# Segment Anything is run twice: the second pass gets the first pass's answer as a hint, which removes spikes
+# into gaps and detours onto neighbours. For these people, checked by eye, the second pass is worse.
+ONE_PASS = {
+    469408: "the second pass cuts off the catcher's mitt",
+    430106: "the second pass takes in the phone held in front of her",
+}
+
+
 def point_spacing(person_height: int) -> int:
     return max(MIN_POINT_SPACING_PX, int(POINT_SPACING_FRACTION * person_height))
 
 
-def sam_cutout(predictor, box, positive, negative, match: np.ndarray):
+def sam_cutout(predictor, box, positive, negative, match: np.ndarray, refine: bool = True):
     """(mask, score): Segment Anything's candidate that best matches ``match``, then its own score.
 
     ``positive`` and ``negative`` are (x, y) photo points on the person and on neighbours; ``box`` is
-    [x0, y0, x1, y1] or None. A part (just the shirt) or a merged pair matches the person less.
+    [x0, y0, x1, y1] or None. A part (just the shirt) or a merged pair matches the person less. With
+    ``refine``, the chosen candidate is given back as a hint for a second pass, whose answer is returned.
     """
     coords = np.array(positive + negative, float).reshape(-1, 2)
     labels = np.array([1] * len(positive) + [0] * len(negative))
-    masks, scores, _ = predictor.predict(point_coords=coords if len(coords) else None,
-                                         point_labels=labels if len(coords) else None,
-                                         box=box, multimask_output=True)
+    points = {"point_coords": coords if len(coords) else None, "point_labels": labels if len(coords) else None}
+    masks, scores, logits = predictor.predict(**points, box=box, multimask_output=True)
     best = max(range(len(masks)), key=lambda i: (mask_iou(masks[i], match), float(scores[i])))
-    return masks[best], float(scores[best])
+    if not refine:
+        return masks[best], float(scores[best])
+    again, again_scores, _ = predictor.predict(**points, box=box, mask_input=logits[best][None], multimask_output=False)
+    return again[0], float(again_scores[0])
 
 
 def tighten_sam(predictor, photo: np.ndarray, polygons, others: np.ndarray, found_mask: np.ndarray | None,
-                prompt: str = DEFAULT_PROMPT):
+                prompt: str = DEFAULT_PROMPT, refine: bool = True):
     """(list of polygons, report) by Segment Anything; ``predictor`` already holds this photo."""
     if prompt not in PROMPTS:
         raise ValueError(f"Unknown prompt {prompt!r}; expected one of {tuple(PROMPTS)}.")
@@ -283,12 +294,12 @@ def tighten_sam(predictor, photo: np.ndarray, polygons, others: np.ndarray, foun
     def to_photo(points):  # from the crop window to the whole photo
         return [(x + x0, y + y0) for x, y in points]
 
-    cutout, score = sam_cutout(predictor, box, to_photo(positive), to_photo(negative), original > 0)
+    cutout, score = sam_cutout(predictor, box, to_photo(positive), to_photo(negative), original > 0, refine)
     person = cutout[y0:y1, x0:x1].astype(np.uint8)
     person &= cv2.dilate(inside, disk(band))      # never further from COCO's outline than the band
     person &= (1 - neighbours)                     # never onto another person's body
     parts, report = _finish(person, inside, core, original, (x0, y0, x1, y1))
-    return parts, {**report, "sam_score": round(score, 3)}
+    return parts, {**report, "sam_score": round(score, 3), "passes": 2 if refine else 1}
 
 
 def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_PROMPT):
@@ -318,7 +329,8 @@ def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_
                 if matched[other] is not None:
                     others |= matched[other].astype(np.uint8)
         if predictor is not None:
-            parts, report = tighten_sam(predictor, photo, polygons, others, matched[number], prompt)
+            refine = common.coco_id(document["shapes"][indexes[0]]) not in ONE_PASS
+            parts, report = tighten_sam(predictor, photo, polygons, others, matched[number], prompt, refine)
         else:
             parts, report = tighten(photo, polygons, others, matched[number])
         first = document["shapes"][indexes[0]]

@@ -1,8 +1,8 @@
 # Tight reference outlines: first results
 
 Drawn by machine with `draw.py` on 21 November 2026 in two ways, Segment Anything (the default) and GrabCut,
-every outline checked by eye at full size, and scored with `compare.py --review review.json`. None has been
-approved by the mentor yet.
+every outline checked by eye at full size, refined on 22 November (below), and scored with
+`compare.py --review review.json`. None has been approved by the mentor yet.
 
 ## What was drawn
 
@@ -19,6 +19,28 @@ sheet, 9 partly hidden, 7 single, 7 close pairs and 5 in crowds. 24 are left out
 (README.md). One of them, a dark figure against a dark wall, was first kept and then taken out on a closer
 look: the drawing misses both bent arms.
 
+## Refining the drawings (22 November)
+
+Two refinements were tried on all 69 people, and each changed outline was compared with the old one by eye,
+zoomed in on the place where they differ most.
+
+- **Kept: a second Segment Anything pass.** The second pass is given the first pass's answer as a hint. It
+  moved 26 people. Of the 15 references among them it made 11 better, removing spikes into the gap between
+  legs, detours into a neighbour's shorts, small spurs into a hand, a held racket and a plate on a lap. It
+  left 2 about the same and made 2 worse: it cut off a catcher's mitt and took in a phone held in front of
+  the body. Those two people keep the single pass (`ONE_PASS` in `draw.py`). Two of the improved references
+  had defects the first check missed: a chunk of dark background beside a neighbour's hand (524602) and a
+  jagged detour near a bracelet (521435).
+- **Dropped: COCO's limb keypoints as extra points on the person.** They did not fix the three bad drawings
+  (the dark figure's elbow and wrist points were already inside his drawing; the chair piece grew), and in
+  busy scenes they pulled in a neighbour's hand and lost a leg.
+- **Dropped: a finer outline (0.5 px instead of 1 px of simplification).** It moved no outline by more than
+  1 px, the smallest step the distance measure registers, and made the files 2.4 times larger.
+
+The verdicts in `review.json` are unchanged: the 15 references that moved were checked again. The 24 people
+left out stay out; their reasons are about the photo (a fence, a dugout, night, hidden pieces), and the three
+bad drawings did not improve. The figures below are from the refined references.
+
 ## How closely the references follow edges in the photo
 
 The "on the boundary" share from `backend/app/services/boundary_fit.py`, for the 45 references:
@@ -26,10 +48,10 @@ The "on the boundary" share from `backend/app/services/boundary_fit.py`, for the
 | Kind of photo | People | COCO (median) | Segment Anything (median) | GrabCut (median) |
 |---|---|---|---|---|
 | one person | 7 | 89.3% | 95.9% | 98.0% |
-| two people close together | 7 | 83.8% | 95.0% | 98.1% |
-| partly hidden | 9 | 86.5% | 95.1% | 97.8% |
-| crowd | 5 | 87.8% | 98.4% | 99.5% |
-| the mentor's example sheet | 17 | 82.8% | 91.8% | 93.6% |
+| two people close together | 7 | 83.8% | 95.3% | 98.1% |
+| partly hidden | 9 | 86.5% | 96.5% | 97.8% |
+| crowd | 5 | 87.8% | 98.6% | 99.5% |
+| the mentor's example sheet | 17 | 82.8% | 92.2% | 93.6% |
 
 GrabCut medians are from its own review, with 47 people kept.
 
@@ -39,11 +61,11 @@ GrabCut medians are from its own review, with 47 people kept.
   colour edges, so it scores higher; Segment Anything traces a smooth line that can sit a pixel or two off
   the strongest edge, so it scores lower although it looked tighter by eye.
 - **The marks the references suggest disagree with the mentor.** With Segment Anything references, the mark
-  that 95% of them meet is 79%, which 34 of the same 45 people's COCO outlines (76%) would also pass. With
+  that 95% of them meet is 84%, which 24 of the same 45 people's COCO outlines (53%) would also pass. With
   GrabCut references it was 86%. Both are below the 87.2–87.5% scored by three outlines the mentor rejected.
 - **The provisional 90% mark rejects tight outlines.** It passes only 35 of the 45 Segment Anything
-  references. The lowest are three girls pressed together in a crowd (67.5%, 75.1%, 79.5%) and a girl on a
-  pavement (79.2%): hair and touching neighbours give weak edges.
+  references. The lowest are people pressed together on the mentor's photos (76.2% to 86.2%) and one of a
+  close pair (83.3%): hair and touching neighbours give weak edges.
 
 So the share of an outline lying on photo edges works in open scenes but cannot be the tightness judge in
 crowded or dim photos. The better comparison, which the research supports, is to measure each annotation
@@ -65,24 +87,24 @@ boundary stays within. 17 of the 21 outlines the mentor judged have a kept refer
 
 | Person | Mentor | Outward | Inward | Mask IoU | Boundary IoU at 1% of the diagonal |
 |---|---|---|---|---|---|
-| fire performer (1236789) | tight | 3.0 px | 0.0 px | 0.911 | 0.692 |
-| bride (431398) | tight | 3.6 px | 1.0 px | 0.960 | 0.713 |
-| 14 others he rejected | not tight | 4.4–22.0 px | 1.0–13.0 px | 0.785–0.922 | 0.301–0.601 |
-| white-haired man (2198581) | not tight | 7.4 px | 1.0 px | 0.946 | 0.518 |
+| fire performer (1236789) | tight | 3.0 px | 0.0 px | 0.910 | 0.687 |
+| bride (431398) | tight | 3.0 px | 1.0 px | 0.964 | 0.739 |
+| 14 others he rejected | not tight | 4.2–23.1 px | 1.0–13.0 px | 0.786–0.920 | 0.306–0.632 |
+| white-haired man (2198581) | not tight | 7.2 px | 1.0 px | 0.947 | 0.529 |
 
 - **The mentor's two tight outlines lie closer to their references than all 15 he rejected.** This holds
   for the 80th, 90th, 95th and 98th percentile of the distance, and for Boundary IoU at 0.5%, 0.75%, 1% and
   2% of the diagonal. A random order would put both first about once in 136 tries.
 - **Area overlap cannot do this.** The white-haired man's outline, which takes in the head in front of him,
-  has a higher mask IoU (0.946) than the fire performer's (0.911). The distance shows where it goes wrong:
-  7.4 px outward, but only 1.0 px inward.
-- **The tolerance the tight outlines need is 0.47% of the photo's diagonal**, about 3.7 px on a 640x480
-  photo. The closest rejected outline is at 0.56% (4.4 px), so the gap is under 1 px, and a reference that
-  is a pixel off could close it. That is too thin to finalise from two examples: the fire performer alone
-  would set 0.39%, which the bride fails.
-- **At that tolerance 24 of the other 28 COCO outlines fail**, which matches the mentor's view that COCO's
-  outlines are generally not tight. The 4 that pass (a girl on a wall, a man in a yellow coat, a tennis
-  server, a batter) look as close as the bride's by eye; the mentor has not judged them.
+  has a higher mask IoU (0.947) than the fire performer's (0.910). The distance shows where it goes wrong:
+  7.2 px outward, but only 1.0 px inward.
+- **The tolerance the tight outlines need is 0.39% of the photo's diagonal**, about 3.1 px on a 640x480
+  photo; both tight outlines lie 3.0 px from their references. The closest rejected outline is at 0.53%
+  (4.2 px), so the gap is about 1.2 px. Before the refinement it was 0.47% against 0.56%, under 1 px; the
+  bride's reference was the one that moved. A gap this small, from two examples, is still too thin to finalise.
+- **At that tolerance 27 of the other 28 COCO outlines fail**, which matches the mentor's view that COCO's
+  outlines are generally not tight. The one that passes, a batter, looks as close as the bride's by eye; the
+  mentor has not judged it.
 
 - **It also says where.** The places farther from the reference than the tolerance come out as `extra` and
   `missing` regions in the review screen's format. On the white-haired man they mark the strip over the head
@@ -106,27 +128,26 @@ the reference. The 24 drawings left out after the check by eye are the test:
 
 | | Kept as references (45) | Left out (24) |
 |---|---|---|
-| Median spread (largest over the other prompts) | 0.28% of the diagonal | 1.02% |
-| Over a threshold that 90% of the kept ones meet (3.86%) | 5 | 4 |
+| Median spread (largest over the other prompts) | 0.21% of the diagonal | 1.35% |
+| Over a threshold that 90% of the kept ones meet (3.78%) | 5 | 6 |
 
-- **It is a weak signal.** A left-out person spreads more than a kept one only 63% of the time (50% would be
-  chance). Using fewer prompts gives 61-66%, and picking the best of those after the fact would only fit
+- **It is a weak signal.** A left-out person spreads more than a kept one only 69% of the time (50% would be
+  chance). Using fewer prompts gives 54-65%, and picking the best of those after the fact would only fit
   noise.
 - **Drawings that are wrong in the same way under every prompt spread least.** The dark figure whose drawing
-  missed both arms moved 1.0 px; five of the seven people behind the chain-link fence moved under 1% of the
+  missed both arms moved 1.0 px; four of the seven people behind the chain-link fence moved under 1% of the
   diagonal.
-- **Good references can spread a lot.** Four kept outlines moved 65-116 px, three under the points-only
-  prompt and one under the box with inside points. In the two looked at, the other prompt dropped part of the
-  person: a woman's uniform without her head and arm, and a player's upper body without the leg that shows
-  below the player in front.
+- **Good references can spread a lot.** Three kept outlines moved 89-116 px, all under the points-only
+  prompt, which loses the box: in one looked at closely, it drew a woman's uniform without her head and arm.
 - **This tests the drawing procedure, not the raw model.** Every prompt's result is held within COCO's band
   and kept off other people, and the candidate closest to COCO's outline is chosen, which pulls the variants
   together. Without those limits the spread would be larger, for good and bad references alike; that is
   untested.
 
 So a machine reference still needs a person to check it, as the 69 here were; disagreement between prompts
-cannot replace that check. Speed on this laptop's CPU: 1.43 s to read a photo (median of 24) and 0.03 s per
-person and prompt, so the four extra prompts add about 0.1 s per person.
+cannot replace that check. Speed on this laptop's CPU, measured with one pass and nothing else running: 1.43 s
+to read a photo (median of 24) and 0.03 s per person and prompt, so the four extra prompts add about 0.1 s
+per person.
 
 ## A reference drawn from the person model alone is badly off for one person in four
 
@@ -180,11 +201,12 @@ facts for each person and tests a rule that sends such people to a reviewer inst
 | carries something | 8 | 3 | 8 | 5 |
 | in pieces, touching someone or carrying something | 26 | 11 | 0 | 15 |
 
-- **The rule catches every bad reference here.** Of the 19 people it would judge, 17 have a reference within
-  1.4 px of the checked one. One is 3 px off and one 7 px off (a tennis player behind the net); 7 px is more
-  than the 3.7 px tolerance, so that person could still be judged wrongly.
+- **The rule catches every bad reference here.** Of the 19 people it would judge, 15 have a reference within
+  1.4 px of the checked one, one 2.2 px, two 3 px and one 7 px (a tennis player behind the net). 3 px is
+  about the 3.1 px tolerance and 7 px more than it, so those three could still be judged wrongly.
 - **Four of the 19 are on the mentor's sheet, and the measure agrees with him on all four**: the fire
-  performer lies at 0.39% of the diagonal, his three rejected outlines at 0.95-1.38%.
+  performer lies at 0.39% of the diagonal, exactly at the tolerance, and his three rejected outlines at
+  0.95-1.38%.
 - **Most people still go to a reviewer**: 45 of the 68 people the model found, nearly all of the crowd
   (17 of 18) and of his busy action photos, but only 1 of the 8 single people.
 - **Fitted after the fact, in part.** "Carries something" was added after seeing the one miss of the first

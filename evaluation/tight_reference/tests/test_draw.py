@@ -125,9 +125,11 @@ class Recorder:
     def __init__(self, person):
         self.person, self.calls = person.astype(bool), []
 
-    def predict(self, point_coords, point_labels, box, multimask_output):
-        self.calls.append({"coords": point_coords, "labels": point_labels, "box": box})
-        return np.stack([self.person] * 3), np.array([0.9, 0.8, 0.7]), None
+    def predict(self, point_coords, point_labels, box, multimask_output, mask_input=None):
+        self.calls.append({"coords": point_coords, "labels": point_labels, "box": box, "hint": mask_input})
+        count = 3 if multimask_output else 1
+        logits = np.stack([np.full((256, 256), float(i)) for i in range(count)])
+        return np.stack([self.person] * count), np.array([0.9, 0.8, 0.7][:count]), logits
 
 
 @pytest.mark.parametrize("prompt,has_box,positive,negative", [
@@ -142,7 +144,9 @@ def test_each_prompt_sends_what_its_name_says(prompt, has_box, positive, negativ
     recorder = Recorder(person)
     parts, _ = d.tighten_sam(recorder, photo((person, 200), (neighbour, 120)), loose(person), neighbour, person,
                              prompt)
-    [call] = recorder.calls
+    call, again = recorder.calls  # the second pass is given the first pass's answer as a hint
+    assert again["hint"] is not None and again["hint"].shape == (1, 256, 256)
+    assert again["box"] is call["box"] or (again["box"] == call["box"]).all()
     labels = [] if call["labels"] is None else list(call["labels"])
     assert (call["box"] is not None) == has_box
     assert (1 in labels) == positive and (0 in labels) == negative
@@ -163,3 +167,12 @@ def test_the_wider_box_is_wider_and_stays_in_the_photo():
 def test_an_unknown_prompt_is_refused():
     with pytest.raises(ValueError, match="Unknown prompt"):
         d.tighten_sam(Recorder(figure()), photo(), loose(figure()), np.zeros((H, W), np.uint8), None, "guess")
+
+
+def test_people_the_second_pass_makes_worse_are_drawn_in_one_pass():
+    person = figure()
+    recorder = Recorder(person)
+    _, report = d.tighten_sam(recorder, photo((person, 200)), loose(person), np.zeros_like(person), person,
+                              refine=False)
+    assert len(recorder.calls) == 1 and report["passes"] == 1
+    assert set(d.ONE_PASS) == {469408, 430106} and all(d.ONE_PASS.values())

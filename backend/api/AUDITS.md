@@ -252,7 +252,7 @@ outline of the same person, boundary to boundary.
   (true when the person is under 8 tolerances tall; such a person goes to a reviewer).
 - Suggested wording for a person: "95% of the outline lies within 7 px of the person; at most it is 12 px
   outside".
-  The tolerance is provisional: on the mentor's examples it is about 0.47% of the photo's diagonal
+  The tolerance is provisional: on the mentor's examples it is about 0.39% of the photo's diagonal
   (`evaluation/tight_reference/RESULTS.md`).
 
 A region from either measure, as it will appear in a geometry's `regions`:

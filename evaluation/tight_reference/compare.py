@@ -33,11 +33,6 @@ from evaluation.tight_reference import common  # noqa: E402
 KEEP_SHARE = 0.95  # the suggested mark passes this share of the redrawn outlines
 
 
-def _coco_id(shape):
-    words = (shape.get("description") or "").split()
-    return int(words[-1]) if len(words) >= 3 and words[0] == "COCO" and words[-1].isdigit() else None
-
-
 def people(document):
     """{key: [polygons]} per person. A key is the COCO id when known, else ("new", n)."""
     groups = collections.OrderedDict()
@@ -48,7 +43,7 @@ def people(document):
         groups.setdefault(key, []).append(shape)
     out = {}
     for number, shapes in enumerate(groups.values()):
-        ids = [i for i in (_coco_id(s) for s in shapes) if i is not None]
+        ids = [i for i in (common.coco_id(s) for s in shapes) if i is not None]
         out[ids[0] if ids else ("new", number)] = [s["points"] for s in shapes]
     return out
 

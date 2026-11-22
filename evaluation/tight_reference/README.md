@@ -34,6 +34,9 @@ a small set of outlines drawn to his standard, and uses them to set the boundary
    .venv/bin/python -m pip install segment-anything
    ```
 
+   Segment Anything runs twice for each person: the second pass gets the first answer as a hint, which removes
+   spikes and detours (two people the second pass makes worse keep one pass, `ONE_PASS` in `draw.py`).
+
    Every machine-drawn outline was checked by eye at full size, next to the GrabCut version; `review.json`
    records the verdict for each of the 69 people. 45 follow the visible boundary closely, with nothing missing
    and nothing added, and are kept as references. 24 are left out, each with its reason: 7 people seen

@@ -1,6 +1,6 @@
 """Build a sheet asking the mentor to judge more of COCO's outlines as tight or not, to set the tolerance from.
 
-His verdicts on 21 outlines (two tight) put the tolerance at about 0.47% of the diagonal with under a pixel to
+His verdicts on 21 outlines (two tight) put the tolerance at about 0.39% of the diagonal with about a pixel to
 spare (RESULTS.md). This sheet shows the 28 other people whose reference is kept in review.json, with COCO's
 outline only (white, as on his first sheet; no machine outline beside it to lean on), numbered in kit order,
 not in the order the measure ranks them. His two tight outlines open the sheet as the yardstick.

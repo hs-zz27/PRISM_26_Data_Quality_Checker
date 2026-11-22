@@ -33,6 +33,12 @@ def is_reference(review: dict, cid) -> bool:
     return review.get(str(cid), {}).get("verdict") == "reference"
 
 
+def coco_id(shape) -> int | None:
+    """The COCO annotation id a kit shape was made from ("COCO annotation 123" in its description)."""
+    words = (shape.get("description") or "").split()
+    return int(words[-1]) if len(words) >= 3 and words[0] == "COCO" and words[-1].isdigit() else None
+
+
 def load_sam(checkpoint: Path = SAM_CHECKPOINT):
     """A Segment Anything ViT-B predictor on the CPU; stops with a clear message when the weights are missing."""
     if not Path(checkpoint).is_file():
