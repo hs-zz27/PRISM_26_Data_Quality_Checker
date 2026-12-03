@@ -245,7 +245,7 @@ outline of the same person, boundary to boundary.
 
 - Regions: `kind` `extra` (the outline reaches beyond the person by more than the tolerance, for example
   background or a neighbour's head) or `missing` (the person reaches beyond the outline, for example an arm left
-  out), `side`, `box`, `area_px`; largest first.
+  out), `side`, `box`, `area_px`; largest first, and regions of equal size top to bottom, then left to right.
 - Per person, in pixels unless stated: `outward_px` and `inward_px` (95% of the boundary lies within this
   distance, outward or inward), `outward_max_px`, `inward_max_px`, `outward_share` and `inward_share` (0-1,
   the share of the boundary past the tolerance), `mask_iou`, `boundary_iou`, `tolerance_px`, and `too_small`

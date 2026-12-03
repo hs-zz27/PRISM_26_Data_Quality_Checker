@@ -106,3 +106,25 @@ def test_polygons_of_one_person_are_joined_and_the_tolerance_follows_the_diagona
 def test_bad_input_is_refused(annotation, reference, tolerance):
     with pytest.raises(ValueError):
         bd.boundary_distance(annotation, reference, tolerance)
+
+
+def test_regions_of_equal_size_come_top_to_bottom_then_left_to_right():
+    annotation = figure()
+    for x, y in ((420, 300), (330, 40), (60, 300), (60, 40)):  # four equal squares outside the person
+        annotation[y:y + 10, x:x + 10] = True
+    result = bd.boundary_distance(annotation, figure(), 2)
+    squares = [r["box"][:2] for r in result.regions if r["area_px"] == 100]
+    assert squares == [[60, 40], [330, 40], [60, 300], [420, 300]]
+
+
+def test_a_small_person_in_a_large_photo_is_measured_the_same_as_alone():
+    alone = bd.boundary_distance(figure(grow=3), figure(), 2)
+    big = np.zeros((3000, 4000), bool)
+    annotation, reference = big.copy(), big.copy()
+    annotation[1000:1000 + H, 2000:2000 + W] = figure(grow=3)
+    reference[1000:1000 + H, 2000:2000 + W] = figure()
+    placed = bd.boundary_distance(annotation, reference, 2)
+    assert (placed.outward_px, placed.inward_px, placed.mask_iou, placed.boundary_iou) == (
+        alone.outward_px, alone.inward_px, alone.mask_iou, alone.boundary_iou)
+    assert [r["box"] for r in placed.regions] == [[x0 + 2000, y0 + 1000, x1 + 2000, y1 + 1000]
+                                                  for x0, y0, x1, y1 in (r["box"] for r in alone.regions)]

@@ -93,10 +93,18 @@ def mask_iou(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.count_nonzero(a & b) / union) if union else 1.0
 
 
-def _regions(area: np.ndarray, kind: str, person_box, min_area: float) -> list[dict]:
+def _regions(area: np.ndarray, kind: str, person_box, min_area: float, offset=(0, 0)) -> list[dict]:
     count, _, stats, _ = cv2.connectedComponentsWithStats(area.astype(np.uint8), connectivity=8)
-    return [region(kind, [x, y, x + w, y + h], person_box, area_px=pixels)
+    dx, dy = offset
+    return [region(kind, [x + dx, y + dy, x + w + dx, y + h + dy], person_box, area_px=pixels)
             for x, y, w, h, pixels in stats[1:count] if pixels >= min_area]
+
+
+def _window(mask: np.ndarray) -> tuple[int, int, int, int]:
+    """(y0, y1, x0, x1): the mask's bounding box and one pixel more all round, kept inside the photo."""
+    rows, columns = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    return (max(int(rows[0]) - 1, 0), min(int(rows[-1]) + 2, mask.shape[0]),
+            max(int(columns[0]) - 1, 0), min(int(columns[-1]) + 2, mask.shape[1]))
 
 
 def boundary_distance(annotation: np.ndarray, reference: np.ndarray, tolerance_px: float) -> BoundaryDistance:
@@ -108,6 +116,14 @@ def boundary_distance(annotation: np.ndarray, reference: np.ndarray, tolerance_p
     if not reference.any():
         raise ValueError("The reference is empty.")
     annotation, reference = annotation.astype(bool, copy=False), reference.astype(bool, copy=False)
+    # Work in a window round both masks. Every distance, depth and region there equals the whole photo's: a
+    # shortest path between two pixels stays in the box round them, the one-pixel margin holds the outside the
+    # depths need, and where the window meets the photo's border that border still counts as outside. A small
+    # person in a large photo then costs far less. An empty annotation has no window and uses the whole photo.
+    y0 = x0 = 0
+    if annotation.any():
+        y0, y1, x0, x1 = _window(annotation | reference)
+        annotation, reference = annotation[y0:y1, x0:x1], reference[y0:y1, x0:x1]
     to_reference, to_annotation = _distance_to(reference), _distance_to(annotation)
     depth_a, depth_r = _depth(annotation), _depth(reference)
     # A mask's own boundary is its pixels within one pixel of the outside; its band, those within the tolerance.
@@ -116,11 +132,13 @@ def boundary_distance(annotation: np.ndarray, reference: np.ndarray, tolerance_p
     band_a = annotation & (depth_a <= tolerance_px)
     band_r = reference & (depth_r <= tolerance_px)
     rows, columns = np.flatnonzero(reference.any(axis=1)), np.flatnonzero(reference.any(axis=0))
-    person_box = [int(columns[0]), int(rows[0]), int(columns[-1]) + 1, int(rows[-1]) + 1]
+    person_box = [int(columns[0]) + x0, int(rows[0]) + y0, int(columns[-1]) + 1 + x0, int(rows[-1]) + 1 + y0]
     min_area = MIN_REGION_TOLERANCES * tolerance_px ** 2
-    regions = (_regions(annotation & (to_reference > tolerance_px), "extra", person_box, min_area)
-               + _regions(reference & (to_annotation > tolerance_px), "missing", person_box, min_area))
-    regions.sort(key=lambda found: -found["area_px"])
+    regions = (_regions(annotation & (to_reference > tolerance_px), "extra", person_box, min_area, (x0, y0))
+               + _regions(reference & (to_annotation > tolerance_px), "missing", person_box, min_area, (x0, y0)))
+    # Largest first; equal sizes top to bottom, then left to right, so the order never depends on how OpenCV
+    # happens to number separate regions.
+    regions.sort(key=lambda found: (-found["area_px"], found["box"][1], found["box"][0], found["kind"]))
     return BoundaryDistance(
         tolerance_px=float(tolerance_px),
         outward_px=outward[0], outward_max_px=outward[1], outward_share=outward[2],
