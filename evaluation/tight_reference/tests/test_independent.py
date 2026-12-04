@@ -49,3 +49,14 @@ def test_a_person_in_pieces_touching_someone_or_carrying_something_goes_to_a_rev
     rule = ind.GATES["in pieces, touching someone or carrying something"]
     assert not rule(alone)
     assert rule({**alone, "parts": 2}) and rule({**alone, "touches_other": True}) and rule({**alone, "carries": True})
+
+
+def test_specks_are_dropped_but_a_real_separate_piece_is_kept():
+    model = person(100, 180).mask
+    cutout = model.copy()
+    cutout[10:13, 300:303] = True      # a speck far from the person
+    cutout[150:153, 185:188] = True    # a speck just beside the person
+    cutout[285:299, 100:180] = True    # a large piece the person model missed, like a dress's hem
+    kept = ind.drop_specks(cutout, model)
+    assert kept[150, 140] and kept[290, 140]
+    assert not kept[11, 301] and not kept[151, 186]

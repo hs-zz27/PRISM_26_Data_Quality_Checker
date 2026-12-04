@@ -1,0 +1,167 @@
+{
+  "note": "Check by eye of every machine-drawn reference in the second held-out kit (fresh.py --seed 20261205 --output fresh2), 4 Dec 2026, done before the reviewer rule or the speck removal was applied to it. Same standard as review.json and fresh/review.json.",
+  "method": "sam",
+  "people": {
+    "470070": {
+      "photo": "000000187990",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "439990": {
+      "photo": "000000478420",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "455746": {
+      "photo": "000000478420",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "204112": {
+      "photo": "000000295478",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "430925": {
+      "photo": "000000464144",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "462820": {
+      "photo": "000000467511",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "499478": {
+      "photo": "000000467511",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the motorcycle's mirror and handlebar in front of him"
+    },
+    "469277": {
+      "photo": "000000122046",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "1705981": {
+      "photo": "000000412286",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket"
+    },
+    "193096": {
+      "photo": "000000010707",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the bag he holds, and the photo is blurred"
+    },
+    "221149": {
+      "photo": "000000010707",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "blurred; the edge at his head cannot be checked"
+    },
+    "233159": {
+      "photo": "000000010707",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the object in his raised hand"
+    },
+    "468452": {
+      "photo": "000000527750",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "421203": {
+      "photo": "000000453001",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "2198158": {
+      "photo": "000000453001",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "455962": {
+      "photo": "000000370270",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "motion blur on her arms and the bat; the boundary cannot be judged"
+    },
+    "510034": {
+      "photo": "000000370270",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of a blurred ball in front of her legs"
+    },
+    "1719253": {
+      "photo": "000000370270",
+      "category": "3 people",
+      "verdict": "reference"
+    },
+    "435069": {
+      "photo": "000000568213",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "440354": {
+      "photo": "000000568213",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the frisbee in his hand may be included; it cannot be ruled out"
+    },
+    "1750389": {
+      "photo": "000000190756",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "1718046": {
+      "photo": "000000223959",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket handle below his hand"
+    },
+    "198826": {
+      "photo": "000000045070",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "424092": {
+      "photo": "000000266409",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "1710500": {
+      "photo": "000000153797",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "469488": {
+      "photo": "000000032081",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "435295": {
+      "photo": "000000556158",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the feet are in snow, so their boundary cannot be judged"
+    },
+    "485671": {
+      "photo": "000000562207",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the bucket she holds"
+    },
+    "498540": {
+      "photo": "000000562207",
+      "category": "3 people",
+      "verdict": "reference"
+    },
+    "1223256": {
+      "photo": "000000562207",
+      "category": "3 people",
+      "verdict": "reference"
+    }
+  }
+}

@@ -156,21 +156,21 @@ reference missing the head too. `independent.py` draws each reference from the p
 points inside its mask, points on the other people it found) and repeats the test.
 
 - **On the mentor's photos it no longer matches his verdicts.** The fire performer still lies closest (0.39%
-  of the diagonal), but the bride now lies 28 px outside her reference, farther than 16 of the 19 rejected
-  outlines. Her outline is not at fault: the reference breaks her dress into pieces and is 28 px from her
-  checked reference.
-- **Across the 45 checked references, 11 such references are off by more than 1% of the diagonal (about
-  8 px).** All 11 are on the mentor's photos (7 of 17) or partly hidden people (4 of 9): people overlapping in
-  action, or seen in pieces. None are among the single people, close pairs or crowd (0 of 19). On the
-  frisbee photo the reference takes in a neighbour's raised arm, and the person model's own mask is confused
-  there too.
+  of the diagonal), but the bride now lies 357 px outside her reference, farther than all 19 rejected
+  outlines. Her outline is not at fault: Segment Anything cut out her lower dress, and her upper body only as
+  thin slivers. (Before stray pieces were dropped, on 4 December, those slivers made it look 28 px off.)
+- **Across the 45 checked references, 12 such references are off by more than 1% of the diagonal (about
+  8 px).** They are on the mentor's photos (7 of 17), partly hidden people (4 of 9) and one close pair (1 of
+  7): people overlapping in action, or seen in pieces. None are among the single people or the crowd (0 of
+  12). On the frisbee photo the reference takes in a neighbour's raised arm, and the person model's own mask
+  is confused there too. Pieces smaller than 1% of the person are dropped first (see the held-out tests below).
 - **Where the person model and the reference disagree, the reference is often wrong, but not always caught.**
 
   | Person model vs reference IoU below | Flagged | Of them badly off | Badly off and not flagged |
   |---|---|---|---|
-  | 0.80 | 4 | 4 | 7 |
-  | 0.85 | 6 | 5 | 6 |
-  | 0.90 | 23 | 9 | 2 |
+  | 0.80 | 4 | 4 | 8 |
+  | 0.85 | 6 | 6 | 6 |
+  | 0.90 | 24 | 10 | 2 |
 
   A low agreement is a fair reason to send a person to a reviewer, but a high one does not make the reference
   safe. These cut-offs were looked at after the fact on 45 people.
@@ -194,25 +194,59 @@ facts for each person and tests a rule that sends such people to a reviewer inst
   Whether that belongs to the person is a guideline question; one reference included a hiker's backpack
   that the checked reference left out.
 
-| Send to a reviewer when | Sent (of 45 checked) | Badly off, sent (of 11) | Badly off, judged anyway | Good, sent |
+| Send to a reviewer when | Sent (of 45 checked) | Badly off, sent (of 12) | Badly off, judged anyway | Good, sent |
 |---|---|---|---|---|
-| drawn in more than one part | 4 | 4 | 7 | 0 |
-| touches another person | 25 | 10 | 1 | 15 |
-| carries something | 8 | 3 | 8 | 5 |
-| in pieces, touching someone or carrying something | 26 | 11 | 0 | 15 |
+| drawn in more than one part | 4 | 4 | 8 | 0 |
+| touches another person | 25 | 11 | 1 | 14 |
+| carries something | 8 | 3 | 9 | 5 |
+| in pieces, touching someone or carrying something | 26 | 12 | 0 | 14 |
 
-- **The rule catches every bad reference here.** Of the 19 people it would judge, 15 have a reference within
-  1.4 px of the checked one, one 2.2 px, two 3 px and one 7 px (a tennis player behind the net). 3 px is
-  about the 3.1 px tolerance and 7 px more than it, so those three could still be judged wrongly.
+- **The rule catches every bad reference here.** Of the 19 people it would judge, 16 have a reference within
+  1 px of the checked one; the others are 3.7, 4.2 and 7.1 px off (the last a tennis player behind the
+  net). All three are more than the 3.1 px tolerance, so they could still be judged wrongly.
 - **Four of the 19 are on the mentor's sheet, and the measure agrees with him on all four**: the fire
   performer lies at 0.39% of the diagonal, exactly at the tolerance, and his three rejected outlines at
   0.95-1.38%.
 - **Most people still go to a reviewer**: 45 of the 68 people the model found, nearly all of the crowd
   (17 of 18) and of his busy action photos, but only 1 of the 8 single people.
 - **Fitted after the fact, in part.** "Carries something" was added after seeing the one miss of the first
-  two facts. It rests on a known cause rather than a tuned number, but it needs fresh photos to confirm.
+  two facts. The held-out tests below check the rule on photos it had not seen.
 
 So the measure can be wired in for people who stand apart: judge them against a reference drawn from the
 person model, and send everyone who overlaps, touches, is in pieces or carries something to a reviewer with
 the places that differ marked. No outline should pass automatically while the tolerance rests on two tight
 examples.
+
+## Testing the rule on photos it has not seen (4 December)
+
+`fresh.py` built two kits of COCO photos none of the earlier work used: one to three people each, every person
+at least 150 px tall and drawn in one piece, so mostly people the rule would judge itself. Every drawing was
+checked by eye, and the verdicts saved (`fresh/review.json`, `fresh2/review.json`), before the rule was run.
+Kit A kept 18 of 27 references and kit B 19 of 30. Of the 20 drawings left out, 14 took in something the
+person held or stood behind (skis, a ski pole, rackets, frisbees, a bucket, a bag, a motorcycle's mirror);
+the rest were blurred, feet in snow, a spike, or a neighbour's sleeve.
+
+| | Kit A (18 checked) | Kit B (19 checked) |
+|---|---|---|
+| Reference from the person model alone badly off, as first built | 7 | not run |
+| ... after dropping pieces smaller than 1% of the person | 1 | 2 |
+| Of those, sent to a reviewer by the rule | 0 | 1 |
+| People the rule judges | 16 | 13 |
+| ... whose reference is within 6 px of the checked one | 15 | 12 |
+
+- **The first run on kit A failed.** 7 of 18 references were badly off and the rule caught 1. Looked at,
+  they were mostly right but carried stray specks on a racket, a sled, a skateboard, a curb or a chair,
+  far from the person, which pushed the distance up. Pieces smaller than 1% of the person are now dropped,
+  the size test `draw.py` already used. A first try that also required each piece to touch the person, as
+  `draw.py` does, dropped real pieces such as the parts of partly hidden people, so only the size test is
+  kept. The fix was made after seeing kit A, so kit A no longer counts as a clean test.
+- **Kit B was untouched until the rule and the fix were final.** 2 of its 19 references are badly off; the
+  rule sends one to a reviewer (a man photographing, who touches another person) and judges the other: a
+  girl on a horse, whose reference takes in the saddle horn she grips (57 px off).
+- **Both misses are people holding something the person model does not track**: plates in kit A, a saddle
+  horn in kit B. The person model reports only backpacks, umbrellas, handbags and suitcases. Whether contact
+  with any object the detector finds (it knows 80 kinds) catches such people should be tested on a third
+  kit, not on these two.
+- **Where the rule judges, the reference is right 27 times in 29**, within 6 px of the checked one; the two
+  misses are 24 and 57 px off. That is good enough to choose which people the measure can judge, not to let
+  it pass or fail an outline without a reviewer. The kits are small: 37 checked people.

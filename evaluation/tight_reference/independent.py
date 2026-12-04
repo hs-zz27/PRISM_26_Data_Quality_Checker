@@ -14,6 +14,7 @@ references and compared with his verdicts and with the checked references. Write
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -56,7 +57,19 @@ def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
     cutout, _ = draw.sam_cutout(predictor, np.array([x0, y0, x1 + 1, y1 + 1], float),
                                 draw.interior_points(core, draw.PROMPT_POINTS, spacing),
                                 draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask, refine=False)
-    return cutout & ~(shrunk_others > 0)
+    return drop_specks(cutout & ~(shrunk_others > 0), mask)
+
+
+def drop_specks(cutout: np.ndarray, model_mask: np.ndarray) -> np.ndarray:
+    """Drop pieces smaller than draw.MIN_PART_SHARE of the person: stray specks on a racket, a curb or a chair.
+
+    Size is the only test. Requiring a piece to touch the person model's mask, as draw.py does with COCO's
+    outline, drops real pieces the model misses: a dress's hem, the parts of a partly hidden person.
+    """
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(cutout.astype(np.uint8), connectivity=8)
+    least = draw.MIN_PART_SHARE * max(int(np.count_nonzero(model_mask)), 1)
+    kept = [label for label in range(1, count) if stats[label, cv2.CC_STAT_AREA] >= least]
+    return np.isin(labels, kept)
 
 
 def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = common.REVIEW) -> list[dict]:
@@ -157,6 +170,14 @@ GATES = {
 
 
 if __name__ == "__main__":
-    measured = run()
-    (HERE / "independent_results.json").write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--kit", type=Path, default=common.KIT)
+    parser.add_argument("--drawn", type=Path, default=common.DRAWN)
+    parser.add_argument("--review", type=Path, default=common.REVIEW)
+    parser.add_argument("--output", type=Path, default=None,
+                        help="where to write the results (default: independent_results.json beside the review file)")
+    args = parser.parse_args()
+    measured = run(args.kit, args.drawn, args.review)
+    output = args.output or args.review.parent / "independent_results.json"
+    output.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
     print(report(measured))

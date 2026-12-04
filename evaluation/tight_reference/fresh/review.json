@@ -1,0 +1,150 @@
+{
+  "note": "Check by eye of every machine-drawn reference in the held-out kit (fresh.py), 4 Dec 2026, done before the reviewer rule was applied to it. Same standard as review.json: a reference follows the visible boundary closely, with nothing missing and nothing added; held or worn equipment is not part of the person.",
+  "method": "sam",
+  "people": {
+    "421636": {
+      "photo": "000000357742",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the feet are in snow spray, so their boundary cannot be judged, and the drawing takes in the snowshoes"
+    },
+    "228697": {
+      "photo": "000000481386",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "519236": {
+      "photo": "000000374369",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of a ski behind the boot"
+    },
+    "425124": {
+      "photo": "000000351823",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket"
+    },
+    "455578": {
+      "photo": "000000050326",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "464125": {
+      "photo": "000000466986",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "478130": {
+      "photo": "000000466986",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "186421": {
+      "photo": "000000506656",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "440794": {
+      "photo": "000000394510",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "502300": {
+      "photo": "000000465836",
+      "category": "3 people",
+      "verdict": "reference"
+    },
+    "522851": {
+      "photo": "000000465836",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of a ski and the object in his hand"
+    },
+    "531979": {
+      "photo": "000000465836",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the ski pole held in front of him and adds a stray piece by his foot"
+    },
+    "438449": {
+      "photo": "000000444142",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "468605": {
+      "photo": "000000119911",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "436863": {
+      "photo": "000000118921",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "474954": {
+      "photo": "000000455555",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "560030": {
+      "photo": "000000455555",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "439433": {
+      "photo": "000000448365",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "467036": {
+      "photo": "000000292082",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of the sleeve of the person beside him"
+    },
+    "1219153": {
+      "photo": "000000292082",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing has a zig-zag spike beside the right arm"
+    },
+    "449503": {
+      "photo": "000000039551",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "432223": {
+      "photo": "000000117197",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "461291": {
+      "photo": "000000283520",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the frisbee in his hand"
+    },
+    "1735006": {
+      "photo": "000000283520",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the frisbee he holds"
+    },
+    "452193": {
+      "photo": "000000479126",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "2152991": {
+      "photo": "000000479126",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "445315": {
+      "photo": "000000199442",
+      "category": "single",
+      "verdict": "reference"
+    }
+  }
+}
