@@ -1,0 +1,135 @@
+{
+  "note": "Check by eye of every machine-drawn reference in the fourth held-out kit (fresh.py --seed 20261207 --output fresh4), 4 Dec 2026, done before the one-pass and two-pass references drawn from the person model were compared on it. Same standard as the other review files.",
+  "method": "sam",
+  "people": {
+    "502819": {
+      "photo": "000000135604",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "428327": {
+      "photo": "000000027972",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "spray blurs his feet, and the drawing takes in part of the board"
+    },
+    "425370": {
+      "photo": "000000343937",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of the snowboard"
+    },
+    "473214": {
+      "photo": "000000352760",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "471070": {
+      "photo": "000000010764",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "470269": {
+      "photo": "000000190307",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "her lower legs and feet are in spray, so their boundary cannot be judged"
+    },
+    "460197": {
+      "photo": "000000216516",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the ski bindings under the boots"
+    },
+    "2152500": {
+      "photo": "000000192964",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "506856": {
+      "photo": "000000308793",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing leaves out the backpack he wears"
+    },
+    "1731772": {
+      "photo": "000000308793",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "only gloved hands holding an ice axe are in the photo; the boundary with the axe cannot be checked"
+    },
+    "434696": {
+      "photo": "000000022705",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in her reflection on the fridge"
+    },
+    "494225": {
+      "photo": "000000203864",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "504454": {
+      "photo": "000000203864",
+      "category": "2 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the ball he holds"
+    },
+    "423477": {
+      "photo": "000000406129",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket handle above his hand"
+    },
+    "436084": {
+      "photo": "000000364102",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "452583": {
+      "photo": "000000343524",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket head"
+    },
+    "434274": {
+      "photo": "000000132931",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "457846": {
+      "photo": "000000132931",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "451097": {
+      "photo": "000000576566",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of the skateboard under his foot"
+    },
+    "481161": {
+      "photo": "000000398438",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "only an arm and shoulder are in the photo, and the drawing takes in the strap in his hand"
+    },
+    "425291": {
+      "photo": "000000451084",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "477144": {
+      "photo": "000000123480",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in part of the curtain beside him"
+    },
+    "183777": {
+      "photo": "000000013177",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the tool in his hand"
+    }
+  }
+}

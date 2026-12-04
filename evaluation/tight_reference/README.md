@@ -86,8 +86,9 @@ a small set of outlines drawn to his standard, and uses them to set the boundary
    only then run `independent.py --kit evaluation/tight_reference/fresh/kit --drawn
    evaluation/tight_reference/fresh/drawn --review evaluation/tight_reference/fresh/review.json`. A second kit
    that skips the first one's photos: `fresh.py --seed 20261205 --output evaluation/tight_reference/fresh2`, and a
-   third: `--seed 20261206 --output evaluation/tight_reference/fresh3`. Each kit skips the photos of the kits
-   named before it.
+   third: `--seed 20261206 --output evaluation/tight_reference/fresh3`, and a fourth: `--seed 20261207 --output
+   evaluation/tight_reference/fresh4`. Each kit skips the photos of the kits named before it. `independent.py
+   --two-pass` draws the reference from the person model with two Segment Anything passes, as draw.py does.
 
 The kit starts from COCO's outlines, which is faster than drawing from nothing. The risk is that the person
 redrawing leaves some outlines as they were; the guide asks for every outline to be checked, and the compare

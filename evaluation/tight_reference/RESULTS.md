@@ -273,3 +273,27 @@ rule was fixed before the kit was drawn.
   So about one person in eight that the rule would judge has a wrong reference. The distance measure should
   therefore point a reviewer at the places that differ and never pass or fail an outline by itself, until
   the reference drawn from the person model is better (a stronger model with the GPU) or a person checks it.
+
+## Two passes for the reference drawn from the person model (4 December)
+
+The checked references are drawn with two Segment Anything passes; the reference drawn from the person model
+used one. `independent.py --two-pass` uses two. A fourth kit (`fresh4/`, 23 people, 9 references kept after
+the check by eye) was checked before either version ran on it. Kits B and C had been used to test the one-pass
+version, but nothing was tuned on them for this comparison.
+
+| Kit | Checked | Badly off: one pass | Badly off: two passes | Wrong among people the rule judges: one pass | Two passes |
+|---|---|---|---|---|---|
+| B | 19 | 2 | 2 | 1 of 13 | 1 of 13 |
+| C | 14 | 2 | 0 | 2 of 10 | 0 of 10 |
+| D | 9 | 0 | 0 | 0 of 9 | 0 of 9 |
+| All three | 42 | 4 | 2 | 3 of 32 | 1 of 32 |
+
+- **Two passes are never worse on any kit, and better on C.** On B the count is the same: the girl on the
+  horse improves from 57 to 25 px off and the man photographing gets worse (44 to 56 px), but the rule sends
+  him to a reviewer anyway.
+- **The evidence is modest**: two fewer wrong references in 32, and the untouched kit D shows no difference.
+- **Recommendation**: when the measure is wired in, draw the reference from the person model with two
+  passes, the same method as the checked references, and still send every finding to a reviewer: one judged
+  person in 32 has a wrong reference even so.
+- Half the drawings left out of kit D took in sports equipment (a surfboard, a snowboard, ski bindings, a ball,
+  two rackets, a skateboard): 7 of 14.

@@ -39,7 +39,7 @@ TOUCH_FRACTION = 0.01  # an outline within this share of the diagonal of another
 LOW_AGREEMENT = 0.85   # below this IoU the person model and the reference disagree (looked at after the fact)
 
 
-def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
+def reference_from_detection(predictor, detected, index: int, refine: bool = False) -> np.ndarray:
     """Segment Anything's outline of detected person ``index``, prompted from the person model only."""
     mask = detected[index].mask
     others = np.zeros_like(mask)
@@ -56,7 +56,7 @@ def reference_from_detection(predictor, detected, index: int) -> np.ndarray:
     x0, y0, x1, y1 = detected[index].box  # inclusive: the prompt box ends one past the last pixel
     cutout, _ = draw.sam_cutout(predictor, np.array([x0, y0, x1 + 1, y1 + 1], float),
                                 draw.interior_points(core, draw.PROMPT_POINTS, spacing),
-                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask, refine=False)
+                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask, refine=refine)
     return drop_specks(cutout & ~(shrunk_others > 0), mask)
 
 
@@ -72,7 +72,8 @@ def drop_specks(cutout: np.ndarray, model_mask: np.ndarray) -> np.ndarray:
     return np.isin(labels, kept)
 
 
-def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = common.REVIEW) -> list[dict]:
+def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = common.REVIEW,
+        refine: bool = False) -> list[dict]:
     from backend.app.inference.person_segmenter import get_segmenter
 
     manifest = common.load_manifest(kit)
@@ -112,7 +113,7 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
                                               if near is not None and (near & thing.mask).any()}),
                    "matched": False}
             if index is not None:
-                reference = reference_from_detection(predictor, detected, index)
+                reference = reference_from_detection(predictor, detected, index, refine)
                 result = bd.boundary_distance(coco, reference, 1.0)
                 row.update(matched=True, outward_px=result.outward_px, inward_px=result.inward_px,
                            model_iou=round(overlaps[index], 3),
@@ -181,8 +182,11 @@ if __name__ == "__main__":
     parser.add_argument("--review", type=Path, default=common.REVIEW)
     parser.add_argument("--output", type=Path, default=None,
                         help="where to write the results (default: independent_results.json beside the review file)")
+    parser.add_argument("--two-pass", action="store_true",
+                        help="give Segment Anything its first answer back as a hint, as draw.py does")
     args = parser.parse_args()
-    measured = run(args.kit, args.drawn, args.review)
-    output = args.output or args.review.parent / "independent_results.json"
+    measured = run(args.kit, args.drawn, args.review, refine=args.two_pass)
+    name = "independent_two_pass_results.json" if args.two_pass else "independent_results.json"
+    output = args.output or args.review.parent / name
     output.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
     print(report(measured))
