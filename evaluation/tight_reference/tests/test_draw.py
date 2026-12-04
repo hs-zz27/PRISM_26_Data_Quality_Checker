@@ -176,3 +176,25 @@ def test_people_the_second_pass_makes_worse_are_drawn_in_one_pass():
                               refine=False)
     assert len(recorder.calls) == 1 and report["passes"] == 1
     assert set(d.ONE_PASS) == {469408, 430106} and all(d.ONE_PASS.values())
+
+
+def test_a_held_object_is_given_as_not_the_person_with_points_off_the_body():
+    person = figure()
+    racket = np.zeros((H, W), bool)
+    racket[60:140, 250:330] = True     # beside the person, as a racket head would be
+    racket[100:110, 230:250] = True    # its handle, reaching the person's hand
+    recorder = Recorder(person)
+    d.tighten_sam(recorder, photo((person, 200)), loose(person), np.zeros_like(person), person.astype(bool),
+                  held=racket)
+    first = recorder.calls[0]
+    negative = [(int(x), int(y)) for (x, y), label in zip(first["coords"], first["labels"]) if label == 0]
+    assert negative and all(racket[y, x] and not person[y, x] for x, y in negative)
+
+
+def test_without_held_objects_the_prompt_is_unchanged():
+    person = figure()
+    plain, with_none = Recorder(person), Recorder(person)
+    d.tighten_sam(plain, photo((person, 200)), loose(person), np.zeros_like(person), person.astype(bool))
+    d.tighten_sam(with_none, photo((person, 200)), loose(person), np.zeros_like(person), person.astype(bool),
+                  held=np.zeros((H, W), bool))
+    assert (plain.calls[0]["coords"] == with_none.calls[0]["coords"]).all()

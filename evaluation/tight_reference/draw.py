@@ -237,6 +237,9 @@ PROMPTS = {
     "points only": Prompt(True, True, None),
 }
 DEFAULT_PROMPT = "box, inside and neighbours"
+# With avoid_held, objects the person model finds are given to Segment Anything as "not the person", except
+# these, which a person wears and which the references count as part of them.
+WORN = {"backpack", "handbag", "tie", "baseball glove"}
 WIDER_BOX_SHARE = 0.10                     # "wider box" widens COCO's box by this share of its size on every side
 
 
@@ -271,8 +274,12 @@ def sam_cutout(predictor, box, positive, negative, match: np.ndarray, refine: bo
 
 
 def tighten_sam(predictor, photo: np.ndarray, polygons, others: np.ndarray, found_mask: np.ndarray | None,
-                prompt: str = DEFAULT_PROMPT, refine: bool = True):
-    """(list of polygons, report) by Segment Anything; ``predictor`` already holds this photo."""
+                prompt: str = DEFAULT_PROMPT, refine: bool = True, held: np.ndarray | None = None):
+    """(list of polygons, report) by Segment Anything; ``predictor`` already holds this photo.
+
+    ``held`` marks objects the person may hold (a racket, skis, a bowl). Points deep inside them, away from the
+    person model's own mask, are added as "not the person"; the objects are not cut out of the result.
+    """
     if prompt not in PROMPTS:
         raise ValueError(f"Unknown prompt {prompt!r}; expected one of {tuple(PROMPTS)}.")
     use = PROMPTS[prompt]
@@ -285,6 +292,10 @@ def tighten_sam(predictor, photo: np.ndarray, polygons, others: np.ndarray, foun
     neighbours = _neighbours(others, (x0, y0, x1, y1), inside)
     positive = interior_points(core, PROMPT_POINTS, spacing) if use.inside else []
     negative = interior_points(neighbours, PROMPT_POINTS, spacing) if use.neighbours else []
+    if held is not None and use.neighbours:
+        body = found_mask[y0:y1, x0:x1] if found_mask is not None else core > 0
+        away = held[y0:y1, x0:x1] & ~(cv2.dilate(body.astype(np.uint8), disk(NEIGHBOUR_SHRINK_PX)) > 0)
+        negative = negative + interior_points(away.astype(np.uint8), PROMPT_POINTS, spacing)
     box = np.array([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1], float)
     if use.box == "wider":
         grow = WIDER_BOX_SHARE * np.array([box[0] - box[2], box[1] - box[3], box[2] - box[0], box[3] - box[1]])
@@ -302,10 +313,11 @@ def tighten_sam(predictor, photo: np.ndarray, polygons, others: np.ndarray, foun
     return parts, {**report, "sam_score": round(score, 3), "passes": 2 if refine else 1}
 
 
-def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_PROMPT):
+def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_PROMPT, avoid_held: bool = False):
     """(redrawn document, per-person reports). ``found`` is the person model's segmentation of the photo.
 
     With a Segment Anything ``predictor`` (already set to this photo) people are cut out by it, else by GrabCut.
+    With ``avoid_held``, objects the person model finds (other than worn ones) are given to it as not the person.
     """
     size = (document["imageWidth"], document["imageHeight"])
     everyone = people(document)
@@ -318,6 +330,10 @@ def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_
             if iou >= best_iou:
                 best, best_iou = person.mask, iou
         matched.append(best)
+    held = np.zeros(photo.shape[:2], bool)
+    for thing in (getattr(found, "things", []) if found is not None else []):
+        if thing.label not in WORN:
+            held |= thing.mask
     out = copy.deepcopy(document)
     out["shapes"] = [s for s in out["shapes"] if s["label"] != "person"]
     reports, next_group = [], max([s["group_id"] or 0 for s in document["shapes"]] + [0]) + 1
@@ -330,7 +346,8 @@ def draw_document(document, photo, found, predictor=None, prompt: str = DEFAULT_
                     others |= matched[other].astype(np.uint8)
         if predictor is not None:
             refine = common.coco_id(document["shapes"][indexes[0]]) not in ONE_PASS
-            parts, report = tighten_sam(predictor, photo, polygons, others, matched[number], prompt, refine)
+            parts, report = tighten_sam(predictor, photo, polygons, others, matched[number], prompt, refine,
+                                        held if avoid_held else None)
         else:
             parts, report = tighten(photo, polygons, others, matched[number])
         first = document["shapes"][indexes[0]]
@@ -352,7 +369,8 @@ METHODS = {"grabcut": "OpenCV GrabCut seeded from COCO's outline and the person 
            "sam": "Segment Anything ViT-B prompted with COCO's box, points inside the person and points on neighbours"}
 
 
-def main(kit: Path, output: Path, method: str = "sam", checkpoint: Path = common.SAM_CHECKPOINT):
+def main(kit: Path, output: Path, method: str = "sam", checkpoint: Path = common.SAM_CHECKPOINT,
+         avoid_held: bool = False):
     from backend.app.inference.person_segmenter import get_segmenter
 
     manifest = common.load_manifest(kit)
@@ -366,7 +384,7 @@ def main(kit: Path, output: Path, method: str = "sam", checkpoint: Path = common
         photo = np.array(image)
         if predictor is not None:
             predictor.set_image(photo)
-        redrawn, reports = draw_document(document, photo, segmenter.segment(image), predictor)
+        redrawn, reports = draw_document(document, photo, segmenter.segment(image), predictor, avoid_held=avoid_held)
         (output / photo_entry["file"]).write_text(json.dumps(redrawn, indent=2) + "\n", encoding="utf-8")
         log.append({"file": photo_entry["file"], "category": photo_entry["category"], "people": reports})
         done = sum(r["redrawn"] for r in reports)
@@ -381,5 +399,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=common.DRAWN)
     parser.add_argument("--method", choices=sorted(METHODS), default="sam")
     parser.add_argument("--checkpoint", type=Path, default=common.SAM_CHECKPOINT)
+    parser.add_argument("--avoid-held", action="store_true",
+                        help="give objects the person model finds (not worn ones) to Segment Anything as not the person")
     args = parser.parse_args()
-    main(args.kit, args.output, args.method, args.checkpoint)
+    main(args.kit, args.output, args.method, args.checkpoint, args.avoid_held)

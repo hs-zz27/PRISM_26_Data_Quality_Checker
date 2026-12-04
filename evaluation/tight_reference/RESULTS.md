@@ -297,3 +297,22 @@ version, but nothing was tuned on them for this comparison.
   person in 32 has a wrong reference even so.
 - Half the drawings left out of kit D took in sports equipment (a surfboard, a snowboard, ski bindings, a ball,
   two rackets, a skateboard): 7 of 14.
+
+## Telling Segment Anything to avoid held objects does not help (4 December)
+
+The most common reason a drawing was left out of the four held-out kits is that it took in something the person
+held: 33 drawings, and the person model detects that object near the person for 32 of them. `--avoid-held`
+(on `draw.py` and `independent.py`) adds points deep inside each object the person model finds, away from its
+own mask of the person, as "not the person". Worn things (backpack, handbag, tie, baseball glove) are left
+alone. The default output is unchanged, byte for byte.
+
+- **For the checked drawings it does more harm than good.** Compared by eye on the four kits, it fixes 5 of
+  the 33 (a ski, a frisbee, a snowshoe, a racket head, a skateboard) and partly fixes 3. Most rackets, skis,
+  balls and the toothbrush stay in: an object gripped in the hand lies inside the person model's own mask, so
+  it gets no point. It makes 9 good references worse: points on a board, a ski or a pole right beside the
+  person cut into a shoe, a foot, a glove or a scarf.
+- **For the reference drawn from the person model it is a wash.** With two passes, 3 of the 60 checked
+  references are badly off without it and 4 with it: it fixes the girl's saddle horn and breaks a surfer's and
+  a ski tourer's.
+- **Both options stay off.** Keeping a held object out needs a better outline of the object than Mask R-CNN
+  gives; a stronger segmentation model, once the GPU arrives, is the next thing to try.

@@ -39,8 +39,13 @@ TOUCH_FRACTION = 0.01  # an outline within this share of the diagonal of another
 LOW_AGREEMENT = 0.85   # below this IoU the person model and the reference disagree (looked at after the fact)
 
 
-def reference_from_detection(predictor, detected, index: int, refine: bool = False) -> np.ndarray:
-    """Segment Anything's outline of detected person ``index``, prompted from the person model only."""
+def reference_from_detection(predictor, detected, index: int, refine: bool = False,
+                             held: np.ndarray | None = None) -> np.ndarray:
+    """Segment Anything's outline of detected person ``index``, prompted from the person model only.
+
+    ``held`` marks objects the person model found that are not worn; points inside them, off the person's own
+    mask, are added as "not the person" (see draw.tighten_sam).
+    """
     mask = detected[index].mask
     others = np.zeros_like(mask)
     for other, person in enumerate(detected):
@@ -53,10 +58,13 @@ def reference_from_detection(predictor, detected, index: int, refine: bool = Fal
         core = mask.astype(np.uint8)
     shrunk_others = cv2.erode(others.astype(np.uint8), draw.disk(draw.NEIGHBOUR_SHRINK_PX))
     neighbours = shrunk_others & (1 - mask.astype(np.uint8))
+    negative = draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing)
+    if held is not None:
+        away = held & ~(cv2.dilate(mask.astype(np.uint8), draw.disk(draw.NEIGHBOUR_SHRINK_PX)) > 0)
+        negative = negative + draw.interior_points(away.astype(np.uint8), draw.PROMPT_POINTS, spacing)
     x0, y0, x1, y1 = detected[index].box  # inclusive: the prompt box ends one past the last pixel
     cutout, _ = draw.sam_cutout(predictor, np.array([x0, y0, x1 + 1, y1 + 1], float),
-                                draw.interior_points(core, draw.PROMPT_POINTS, spacing),
-                                draw.interior_points(neighbours, draw.PROMPT_POINTS, spacing), mask, refine=refine)
+                                draw.interior_points(core, draw.PROMPT_POINTS, spacing), negative, mask, refine=refine)
     return drop_specks(cutout & ~(shrunk_others > 0), mask)
 
 
@@ -73,7 +81,7 @@ def drop_specks(cutout: np.ndarray, model_mask: np.ndarray) -> np.ndarray:
 
 
 def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = common.REVIEW,
-        refine: bool = False) -> list[dict]:
+        refine: bool = False, avoid_held: bool = False) -> list[dict]:
     from backend.app.inference.person_segmenter import get_segmenter
 
     manifest = common.load_manifest(kit)
@@ -90,6 +98,12 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
         predictor.set_image(np.array(image))
         segmentation = segmenter.segment(image)
         detected, carried, things = segmentation.people, segmentation.carried, segmentation.things
+        held = None
+        if avoid_held:
+            held = np.zeros((size[1], size[0]), bool)
+            for thing in things:
+                if thing.label not in draw.WORN:
+                    held |= thing.mask
         everyone = {cid: bd.polygons_mask(polygons, size) for cid, polygons in people(document).items()}
         reach = draw.disk(max(1, round(TOUCH_FRACTION * float(np.hypot(*size)))))
         for cid, polygons in people(document).items():
@@ -113,7 +127,7 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
                                               if near is not None and (near & thing.mask).any()}),
                    "matched": False}
             if index is not None:
-                reference = reference_from_detection(predictor, detected, index, refine)
+                reference = reference_from_detection(predictor, detected, index, refine, held)
                 result = bd.boundary_distance(coco, reference, 1.0)
                 row.update(matched=True, outward_px=result.outward_px, inward_px=result.inward_px,
                            model_iou=round(overlaps[index], 3),
@@ -184,9 +198,11 @@ if __name__ == "__main__":
                         help="where to write the results (default: independent_results.json beside the review file)")
     parser.add_argument("--two-pass", action="store_true",
                         help="give Segment Anything its first answer back as a hint, as draw.py does")
+    parser.add_argument("--avoid-held", action="store_true",
+                        help="give objects the person model finds (not worn ones) to Segment Anything as not the person")
     args = parser.parse_args()
-    measured = run(args.kit, args.drawn, args.review, refine=args.two_pass)
-    name = "independent_two_pass_results.json" if args.two_pass else "independent_results.json"
+    measured = run(args.kit, args.drawn, args.review, refine=args.two_pass, avoid_held=args.avoid_held)
+    name = "_".join(["independent"] + ["two_pass"] * args.two_pass + ["avoid_held"] * args.avoid_held + ["results"]) + ".json"
     output = args.output or args.review.parent / name
     output.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
     print(report(measured))

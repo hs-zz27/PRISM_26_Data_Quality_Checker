@@ -23,3 +23,5 @@ fresh*/independent_two_pass_results.json
 fresh4/kit/
 fresh4/drawn/
 fresh4/independent_results.json
+independent_*_results.json
+fresh*/independent_*_results.json

@@ -67,3 +67,14 @@ def test_touching_any_object_the_model_found_also_sends_a_person_to_a_reviewer()
     rule = ind.GATES["in pieces, touching someone or touching any object"]
     assert not rule(alone)
     assert rule({**alone, "objects_touched": ["horse"]}) and rule({**alone, "touches_other": True})
+
+
+def test_held_objects_add_negative_points_off_the_person():
+    this = person(100, 180)
+    racket = np.zeros((H, W), bool)
+    racket[40:120, 220:300] = True
+    recorder = Recorder(this.mask)
+    ind.reference_from_detection(recorder, [this], 0, held=racket)
+    [call] = recorder.calls
+    negative = [(int(x), int(y)) for (x, y), label in zip(call["coords"], call["labels"]) if label == 0]
+    assert negative and all(racket[y, x] and not this.mask[y, x] for x, y in negative)
