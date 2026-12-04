@@ -212,10 +212,10 @@ facts for each person and tests a rule that sends such people to a reviewer inst
 - **Fitted after the fact, in part.** "Carries something" was added after seeing the one miss of the first
   two facts. The held-out tests below check the rule on photos it had not seen.
 
-So the measure can be wired in for people who stand apart: judge them against a reference drawn from the
-person model, and send everyone who overlaps, touches, is in pieces or carries something to a reviewer with
-the places that differ marked. No outline should pass automatically while the tolerance rests on two tight
-examples.
+So the rule picks the people whose reference is most likely right, and everyone who overlaps, touches, is in
+pieces or carries something goes to a reviewer with the places that differ marked. The held-out tests below
+show that even for the people it picks, the reference is wrong about one time in eight, so no outline should
+pass or fail on the measure alone.
 
 ## Testing the rule on photos it has not seen (4 December)
 
@@ -250,3 +250,26 @@ the rest were blurred, feet in snow, a spike, or a neighbour's sleeve.
 - **Where the rule judges, the reference is right 27 times in 29**, within 6 px of the checked one; the two
   misses are 24 and 57 px off. That is good enough to choose which people the measure can judge, not to let
   it pass or fail an outline without a reviewer. The kits are small: 37 checked people.
+
+## Sending anyone who touches an object to a reviewer does not work (4 December)
+
+Both misses above were people holding something, so the person model now also reports every other object it
+finds, by name (`things`), and `independent.py` records which ones touch each person. A third kit (`fresh3/`,
+23 people, 14 references kept after the check by eye, none of its photos used before) tested the idea; the
+rule was fixed before the kit was drawn.
+
+| On kit C (14 checked, 2 badly off) | Bad references sent to a reviewer | People the rule judges | Sent, of the 23 people found |
+|---|---|---|---|
+| in pieces, touching someone or carrying something | 0 of 2 | 10 | 6 |
+| in pieces, touching someone or touching any object | 1 of 2 | 1 | 21 |
+
+- **Nearly everyone touches some object**: rackets, skateboards, skis, benches, chairs, a toothbrush, and once
+  a blurred background the model took for a train. On the first kit the object rule sends 42 of the 45
+  checked people to a reviewer, against 26 for the rule without it. It is dropped.
+- **It would not have been enough anyway.** On kit C one bad reference touches no object: a snowshoer whose
+  reference is 14 px off.
+- **Across the two kits that were untouched when tested (B and C), the rule judges 23 people; for 3 of them
+  the reference drawn from the person model alone is badly off (14, 39 and 57 px), and 20 are within 6 px.**
+  So about one person in eight that the rule would judge has a wrong reference. The distance measure should
+  therefore point a reviewer at the places that differ and never pass or fail an outline by itself, until
+  the reference drawn from the person model is better (a stronger model with the GPU) or a person checks it.

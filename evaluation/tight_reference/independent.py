@@ -88,7 +88,7 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
         size = image.size
         predictor.set_image(np.array(image))
         segmentation = segmenter.segment(image)
-        detected, carried = segmentation.people, segmentation.carried
+        detected, carried, things = segmentation.people, segmentation.carried, segmentation.things
         everyone = {cid: bd.polygons_mask(polygons, size) for cid, polygons in people(document).items()}
         reach = draw.disk(max(1, round(TOUCH_FRACTION * float(np.hypot(*size)))))
         for cid, polygons in people(document).items():
@@ -102,12 +102,14 @@ def run(kit: Path = common.KIT, drawn: Path = common.DRAWN, review: Path = commo
             for number, person in enumerate(detected):
                 if number != index:
                     others |= person.mask
+            near = (cv2.dilate(detected[index].mask.astype(np.uint8), reach) > 0) if index is not None else None
             row = {"file": entry["file"], "category": entry["category"], "coco_annotation": cid,
                    "mentor": verdicts.get(cid), "kept_reference": common.is_reference(kept, cid),
                    "diagonal_px": float(np.hypot(*size)), "parts": len(polygons),
                    "touches_other": bool((cv2.dilate(coco.astype(np.uint8), reach) > 0)[others].any()),
-                   "carries": bool(index is not None and any(
-                       ((cv2.dilate(detected[index].mask.astype(np.uint8), reach) > 0) & item).any() for item in carried)),
+                   "carries": bool(near is not None and any((near & item).any() for item in carried)),
+                   "objects_touched": sorted({thing.label for thing in things
+                                              if near is not None and (near & thing.mask).any()}),
                    "matched": False}
             if index is not None:
                 reference = reference_from_detection(predictor, detected, index)
@@ -163,9 +165,12 @@ GATES = {
     "touches another person": lambda r: r["touches_other"],
     "model and reference disagree": lambda r: r["model_vs_reference_iou"] < LOW_AGREEMENT,
     "carries a bag, umbrella or suitcase": lambda r: r["carries"],
+    "touches any object the model found": lambda r: bool(r["objects_touched"]),
     "more than one part, or touches another person": lambda r: r["parts"] > 1 or r["touches_other"],
     "in pieces, touching someone or carrying something":
         lambda r: r["parts"] > 1 or r["touches_other"] or r["carries"],
+    "in pieces, touching someone or touching any object":
+        lambda r: r["parts"] > 1 or r["touches_other"] or bool(r["objects_touched"]),
 }
 
 

@@ -60,3 +60,10 @@ def test_specks_are_dropped_but_a_real_separate_piece_is_kept():
     kept = ind.drop_specks(cutout, model)
     assert kept[150, 140] and kept[290, 140]
     assert not kept[11, 301] and not kept[151, 186]
+
+
+def test_touching_any_object_the_model_found_also_sends_a_person_to_a_reviewer():
+    alone = {"parts": 1, "touches_other": False, "carries": False, "objects_touched": [], "model_vs_reference_iou": 0.95}
+    rule = ind.GATES["in pieces, touching someone or touching any object"]
+    assert not rule(alone)
+    assert rule({**alone, "objects_touched": ["horse"]}) and rule({**alone, "touches_other": True})

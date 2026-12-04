@@ -1,0 +1,130 @@
+{
+  "note": "Check by eye of every machine-drawn reference in the third held-out kit (fresh.py --seed 20261206 --output fresh3), 4 Dec 2026, done before the rule with the 'touches any object' fact was run on it. Same standard as the other review files.",
+  "method": "sam",
+  "people": {
+    "509732": {
+      "photo": "000000067180",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "207178": {
+      "photo": "000000578871",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the bowl she holds"
+    },
+    "2025285": {
+      "photo": "000000545007",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "a statue, not a person; the drawing also takes in the jug she holds"
+    },
+    "487727": {
+      "photo": "000000161781",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the ski bindings under the boots"
+    },
+    "444102": {
+      "photo": "000000401446",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "492563": {
+      "photo": "000000062692",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "462207": {
+      "photo": "000000060899",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the object he holds on his head"
+    },
+    "448133": {
+      "photo": "000000551215",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the racket"
+    },
+    "456804": {
+      "photo": "000000520910",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "448445": {
+      "photo": "000000324614",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the toothbrush"
+    },
+    "441780": {
+      "photo": "000000030504",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "480194": {
+      "photo": "000000157365",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "440790": {
+      "photo": "000000442463",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "435518": {
+      "photo": "000000309964",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "477253": {
+      "photo": "000000309964",
+      "category": "2 people",
+      "verdict": "reference"
+    },
+    "470961": {
+      "photo": "000000041990",
+      "category": "3 people",
+      "verdict": "reference"
+    },
+    "473332": {
+      "photo": "000000041990",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the top of a ski pole and a snowshoe"
+    },
+    "479801": {
+      "photo": "000000041990",
+      "category": "3 people",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the snowshoe on her raised foot"
+    },
+    "484929": {
+      "photo": "000000476258",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "502094": {
+      "photo": "000000504415",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "436111": {
+      "photo": "000000404249",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "431070": {
+      "photo": "000000031217",
+      "category": "single",
+      "verdict": "reference"
+    },
+    "187457": {
+      "photo": "000000023126",
+      "category": "single",
+      "verdict": "excluded",
+      "reason": "the drawing takes in the handle he pulls"
+    }
+  }
+}
