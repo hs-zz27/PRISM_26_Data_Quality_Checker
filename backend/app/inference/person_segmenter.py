@@ -2,16 +2,16 @@
 
 Loads torchvision ``maskrcnn_resnet50_fpn_v2`` (COCO weights) from a local checkpoint; nothing is downloaded.
 It runs on the CPU unless ``PRISM_EXECUTION_DEVICE=auto`` and a GPU is present (see ``core.execution_device``). Returns person outlines plus things people carry (backpack, umbrella, handbag, suitcase), which an
-annotation may include. Pass/fail decisions belong to ``services.person_coverage``.
+annotation may include, and every other object it found, by name. Pass/fail decisions belong to ``services.person_coverage``.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 import torch
 from PIL import Image
-from torchvision.models.detection import maskrcnn_resnet50_fpn_v2
+from torchvision.models.detection import MaskRCNN_ResNet50_FPN_V2_Weights, maskrcnn_resnet50_fpn_v2
 from torchvision.transforms.functional import to_tensor
 
 from ..core.execution_device import execution_device
@@ -19,6 +19,7 @@ from ..core.person_model import CHECKPOINT_NAME, MODEL_NAME, checkpoint_path
 
 PERSON = 1
 CARRIED = {27, 28, 31, 33}  # COCO: backpack, umbrella, handbag, suitcase
+CATEGORIES = MaskRCNN_ResNet50_FPN_V2_Weights.DEFAULT.meta["categories"]  # COCO names by label; nothing is downloaded
 MIN_SCORE = 0.5
 MASK_PROBABILITY = 0.5
 
@@ -35,9 +36,17 @@ class Person:
 
 
 @dataclass(frozen=True)
+class Thing:
+    label: str  # COCO category name, such as "chair" or "tennis racket"
+    mask: np.ndarray  # HxW bool
+    score: float
+
+
+@dataclass(frozen=True)
 class Segmentation:
     people: list[Person]
     carried: list[np.ndarray]
+    things: list[Thing] = field(default_factory=list)  # every object that is not a person, carried ones included
 
 
 def extent(mask: np.ndarray) -> tuple[int, int, int, int]:
@@ -74,7 +83,7 @@ class PersonSegmenter:
                 prediction = self.model([to_tensor(image.convert("RGB")).to(self.device)])[0]
         except Exception as error:
             raise SegmenterUnavailable(f"Inference failed: {type(error).__name__}") from error
-        people, carried = [], []
+        people, carried, things = [], [], []
         for label, score, soft in zip(prediction["labels"].tolist(), prediction["scores"].tolist(), prediction["masks"]):
             if score < MIN_SCORE:
                 continue
@@ -83,9 +92,11 @@ class PersonSegmenter:
                 continue
             if label == PERSON:
                 people.append(Person(mask=mask, box=extent(mask), score=round(float(score), 4)))
-            elif label in CARRIED:
+                continue
+            if label in CARRIED:
                 carried.append(mask)
-        return Segmentation(people=people, carried=carried)
+            things.append(Thing(label=CATEGORIES[label], mask=mask, score=round(float(score), 4)))
+        return Segmentation(people=people, carried=carried, things=things)
 
 
 _segmenter: PersonSegmenter | None = None
